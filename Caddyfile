@@ -1,0 +1,14 @@
+{
+	email {$EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# HTML 700KB + trang VI + audio base64 → dư sức dưới 12MB
+	request_body {
+		max_size 12MB
+	}
+
+	reverse_proxy app:3000
+}
