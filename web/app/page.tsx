@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Entry, Sense, WordGroup } from "@/lib/types";
+import type { DeckItem, Entry, Sense, WordGroup } from "@/lib/types";
 
 type Selected = Record<string, boolean>;
 
@@ -16,6 +16,32 @@ export default function Home() {
   const [audioOnBack, setAudioOnBack] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [urlInput, setUrlInput] = useState("");
+  const [token, setToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [flash, setFlash] = useState("");
+  const [deck, setDeck] = useState<DeckItem[]>([]);
+  const [deckBusy, setDeckBusy] = useState(false);
+  const [currentId, setCurrentId] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const k = params.get("k");
+    if (k) {
+      localStorage.setItem("ankiToken", k);
+      params.delete("k");
+      const q = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (q ? `?${q}` : ""));
+    }
+    const saved = k || localStorage.getItem("ankiToken") || "";
+    if (saved) setToken(saved);
+    else setShowToken(true);
+    fetch("/api/deck", { headers: saved ? { "x-capture-token": saved } : {} })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d: { items?: DeckItem[] }) => setDeck(d.items ?? []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -25,6 +51,7 @@ export default function Home() {
       return;
     }
     setState("loading");
+    setCurrentId(id);
     fetch(`/api/entry/${id}`)
       .then(async (r) => {
         if (!r.ok) throw new Error("Không tải được dữ liệu capture.");
@@ -42,9 +69,13 @@ export default function Home() {
   const chosenCount = useMemo(
     () =>
       entry
-        ? entry.groups.filter((g) => g.senses.some((s) => selected[s.senseId])).length
+        ? entry.groups.filter(
+            (g) =>
+              g.senses.some((s) => selected[s.senseId]) ||
+              (includeExtraEn && !g.senses.length && g.extraSensesEn.length > 0)
+          ).length
         : 0,
-    [entry, selected]
+    [entry, selected, includeExtraEn]
   );
 
   const audioFor = (g: WordGroup) => {
@@ -80,6 +111,150 @@ export default function Home() {
           } as Entry)
         : prev
     );
+  };
+
+  const authHeaders = (): Record<string, string> =>
+    token ? { "x-capture-token": token } : {};
+
+  const refreshDeck = async () => {
+    try {
+      const r = await fetch("/api/deck", { headers: authHeaders() });
+      if (r.status === 401) {
+        setShowToken(true);
+        setError("Cần mã truy cập để dùng bộ thẻ.");
+        return;
+      }
+      const d = (await r.json()) as { items?: DeckItem[] };
+      setDeck(d.items ?? []);
+    } catch {
+      /* im lặng */
+    }
+  };
+
+  const fetchFromUrl = async () => {
+    if (!urlInput.trim()) return;
+    setFetching(true);
+    setError("");
+    setFlash("");
+    try {
+      const res = await fetch("/api/fetch", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ url: urlInput }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (res.status === 401) {
+        setShowToken(true);
+        throw new Error("Sai hoặc thiếu mã truy cập — nhập lại ở ô “Mã truy cập” bên dưới.");
+      }
+      if (!res.ok || !data.id) throw new Error(data.error || `Lỗi ${res.status}`);
+      const r = await fetch(`/api/entry/${data.id}`);
+      if (!r.ok) throw new Error("Không tải lại được dữ liệu vừa lấy.");
+      const { entry: fresh } = (await r.json()) as { entry: Entry };
+      setCurrentId(data.id);
+      setEntry(fresh);
+      const viCount = fresh.groups.reduce(
+        (n, g) => n + g.senses.filter((s) => (s.definitionVi ?? "").trim()).length,
+        0
+      );
+      if (!viCount) setIncludeExtraEn(true);
+      setSelected(defaultSelection(fresh));
+      setState("ready");
+      setUrlInput("");
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+      setState("error");
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const addToDeck = async () => {
+    const id = new URLSearchParams(window.location.search).get("e") || currentId;
+    if (!entry || !id) return;
+    setAdding(true);
+    setFlash("");
+    try {
+      const res = await fetch("/api/deck", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; count?: number };
+      if (!res.ok) throw new Error(data.error || `Lỗi ${res.status}`);
+      await refreshDeck();
+      setFlash(`Đã thêm “${entry.headword}” vào bộ (${data.count} từ).`);
+    } catch (e) {
+      setFlash(String((e as Error).message ?? e));
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const removeDeckItem = async (id: string) => {
+    setDeckBusy(true);
+    try {
+      await fetch(`/api/deck?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      await refreshDeck();
+    } finally {
+      setDeckBusy(false);
+    }
+  };
+
+  const downloadDeck = async () => {
+    if (!deck.length) return;
+    setDeckBusy(true);
+    setFlash("");
+    try {
+      const res = await fetch("/api/pack", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...authHeaders() },
+        body: JSON.stringify({
+          ids: deck.map((d) => d.id),
+          deckName,
+          includeExtraEn,
+          includeDefinitionEn,
+          audioOnBack,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cambridge-${deck.length}-words.apkg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setFlash(String((e as Error).message ?? e));
+    } finally {
+      setDeckBusy(false);
+    }
+  };
+
+  const clearDeckItems = async () => {
+    setDeckBusy(true);
+    try {
+      await fetch("/api/deck?all=1", { method: "DELETE", headers: authHeaders() });
+      await refreshDeck();
+      setFlash("");
+    } finally {
+      setDeckBusy(false);
+    }
+  };
+
+  const saveToken = async () => {
+    const t = token.trim();
+    if (!t) return;
+    localStorage.setItem("ankiToken", t);
+    setToken(t);
+    setShowToken(false);
+    setError("");
+    setState(entry ? "ready" : "idle");
+    await refreshDeck();
   };
 
   const download = async () => {
@@ -125,34 +300,55 @@ export default function Home() {
         <span>thẻ tối giản, có audio và nghĩa tiếng Việt</span>
       </div>
 
-      {state === "idle" && (
-        <div className="card">
-          <div className="hintbox">
-            <strong>1.</strong> Cài extension (thư mục <code>extension/</code>) vào Chrome.
-            <br />
-            <strong>2.</strong> Mở từ cần học trên Cambridge.
-            <br />
-            <strong>3.</strong> Bấm icon extension → <em>Capture</em>.
-          </div>
-          <div className="row" style={{ marginTop: 18 }}>
-            <input
-              type="url"
-              placeholder="https://dictionary.cambridge.org/dictionary/english/..."
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-            />
-            <button onClick={() => urlInput && window.open(urlInput, "_blank")} disabled={!urlInput}>
-              Mở trang
-            </button>
-          </div>
+      <div className="card">
+        <div className="hintbox">
+          Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ.
+          Không cần extension, dùng được trên điện thoại.
         </div>
-      )}
+        <div className="row" style={{ marginTop: 14 }}>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="https://dictionary.cambridge.org/dictionary/english/home"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") fetchFromUrl();
+            }}
+          />
+          <button onClick={fetchFromUrl} disabled={!urlInput.trim() || fetching}>
+            {fetching ? "Đang lấy…" : "Lấy dữ liệu"}
+          </button>
+        </div>
+        <div className="hintbox" style={{ marginTop: 10 }}>
+          Điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào đây. Nhận cả link{" "}
+          <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code> và{" "}
+          <code>/vi/dictionary/...</code>.
+        </div>
+      </div>
 
       {state === "loading" && <div className="card spin">Đang phân tích dữ liệu…</div>}
 
       {state === "error" && (
         <div className="card">
           <div className="warn">{error}</div>
+          <div className="row" style={{ marginTop: 14 }}>
+            <button
+              className="ghost"
+              onClick={() => {
+                setError("");
+                setState("idle");
+              }}
+            >
+              ← Dán link khác
+            </button>
+          </div>
+        </div>
+      )}
+
+      {flash && (
+        <div className="card">
+          <div className="hintbox">{flash}</div>
         </div>
       )}
 
@@ -231,12 +427,70 @@ export default function Home() {
               <div className="hintbox">
                 {chosenCount} thẻ · {entry.media.length} audio
               </div>
-              <button onClick={download} disabled={downloading || !chosenCount}>
-                {downloading ? "Đang tạo…" : "Tải .apkg"}
-              </button>
+              <div className="row">
+                <button className="ghost" onClick={addToDeck} disabled={adding || !currentId}>
+                  {adding ? "Đang thêm…" : "＋ Thêm vào bộ"}
+                </button>
+                <button onClick={download} disabled={downloading || !chosenCount}>
+                  {downloading ? "Đang tạo…" : "Tải .apkg"}
+                </button>
+              </div>
             </div>
           </div>
         </>
+      )}
+
+      {deck.length > 0 && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h3 style={{ margin: 0 }}>Bộ thẻ ({deck.length} từ)</h3>
+            <button className="ghost sm" onClick={clearDeckItems} disabled={deckBusy}>
+              xoá hết
+            </button>
+          </div>
+          <div className="queue">
+            {deck.map((d) => (
+              <span className="chip" key={d.id}>
+                {d.headword}
+                <button
+                  className="ghost sm"
+                  aria-label={`bỏ ${d.headword}`}
+                  onClick={() => removeDeckItem(d.id)}
+                  disabled={deckBusy}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+          </div>
+          <button onClick={downloadDeck} disabled={deckBusy}>
+            {deckBusy ? "Đang tạo…" : `Tải .apkg cho cả bộ (${deck.length} từ)`}
+          </button>
+          <div className="hintbox" style={{ marginTop: 10 }}>
+            Bộ thẻ giữ trong RAM 30 phút (restart app là mất). Import lại cùng một từ sẽ cập nhật thẻ
+            cũ, không tạo thẻ trùng.
+          </div>
+        </div>
+      )}
+
+      {showToken && (
+        <div className="card">
+          <label className="field">Mã truy cập (CAPTURE_TOKEN)</label>
+          <div className="row">
+            <input
+              type="password"
+              placeholder="dán mã 48 ký tự"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+            />
+            <button onClick={saveToken} disabled={!token.trim()}>
+              Lưu
+            </button>
+          </div>
+          <div className="hintbox" style={{ marginTop: 8 }}>
+            Lưu một lần trên mỗi máy. Không có mã thì chỉ xem được, không lấy dữ liệu hay tải .apkg.
+          </div>
+        </div>
       )}
     </main>
   );

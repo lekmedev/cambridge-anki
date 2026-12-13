@@ -101,3 +101,19 @@ button.sm { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
 }
 .sticky .inner { max-width: 980px; margin: 0 auto; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .spin { color: var(--muted); font-size: 14px; }
+
+/* bộ thẻ đang gom */
+.queue { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 8px 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card-soft, #f8fafc);
+  font-size: 14px; font-weight: 600;
+}
+.chip button { padding: 2px 6px; font-size: 12px; }
+button.ghost.sm { padding: 4px 8px; font-size: 12px; }
+@media (max-width: 640px) {
+  .sticky .inner { flex-direction: column; align-items: stretch; gap: 8px; }
+  .sticky .inner .row { justify-content: space-between; }
+  .wrap { padding-bottom: 120px; }
+}

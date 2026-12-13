@@ -33,6 +33,14 @@ export interface CapturedAudio {
   b64: string;
 }
 
+export interface DeckItem {
+  id: string;
+  headword: string;
+  groups: number;
+  audio: number;
+  url: string;
+}
+
 export interface Entry {
   headword: string;
   urlEn: string;

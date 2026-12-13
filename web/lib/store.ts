@@ -30,3 +30,33 @@ export function getEntry(id: string): Entry | undefined {
 export function storeSize(): number {
   return store.size;
 }
+
+// ── bộ thẻ đang gom (deck) ───────────────────────────────────────────────
+// Giữ id trong RAM, sống cùng TTL với entry. Không phải DB: restart là mất.
+
+const deck: string[] = [];
+
+export function addToDeck(id: string): boolean {
+  if (!getEntry(id)) return false;
+  if (!deck.includes(id)) deck.push(id);
+  return true;
+}
+
+export function removeFromDeck(id: string): void {
+  const i = deck.indexOf(id);
+  if (i >= 0) deck.splice(i, 1);
+}
+
+export function clearDeck(): void {
+  deck.length = 0;
+}
+
+export function deckIds(): string[] {
+  prune();
+  for (let i = deck.length - 1; i >= 0; i--) if (!store.has(deck[i])) deck.splice(i, 1);
+  return [...deck];
+}
+
+export function deckEntries(): { id: string; entry: Entry }[] {
+  return deckIds().map((id) => ({ id, entry: store.get(id)!.entry }));
+}
