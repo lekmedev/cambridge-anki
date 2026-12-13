@@ -32,6 +32,10 @@ export default function Home() {
   const [deck, setDeck] = useState<DeckItem[]>([]);
   const [deckBusy, setDeckBusy] = useState(false);
   const [currentId, setCurrentId] = useState("");
+  const [anki, setAnki] = useState<{ configured: boolean; reachable?: boolean; error?: string }>({
+    configured: false,
+  });
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -54,6 +58,12 @@ export default function Home() {
     fetch("/api/deck", { headers: saved ? { "x-capture-token": saved } : {} })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((d: { items?: DeckItem[] }) => setDeck(d.items ?? []))
+      .catch(() => {});
+    fetch("/api/anki", { headers: saved ? { "x-capture-token": saved } : {} })
+      .then((r) => (r.ok ? r.json() : { configured: false }))
+      .then((d: { configured?: boolean; reachable?: boolean; error?: string }) =>
+        setAnki({ configured: !!d.configured, reachable: d.reachable, error: d.error })
+      )
       .catch(() => {});
   }, []);
 
@@ -282,6 +292,55 @@ export default function Home() {
     await refreshDeck(t);
   };
 
+  const sendToAnki = async (mode: "one" | "deck") => {
+    setSending(true);
+    setFlash("");
+    try {
+      let payload: Record<string, unknown> = {
+        deckName,
+        includeExtraEn,
+        includeDefinitionEn,
+        audioOnBack,
+      };
+      if (mode === "deck") {
+        payload = { ...payload, ids: deck.map((d) => d.id) };
+      } else {
+        if (!entry) return;
+        payload = {
+          ...payload,
+          entry: {
+            ...entry,
+            groups: entry.groups
+              .map((g) => ({ ...g, senses: g.senses.filter((s) => selected[s.senseId]) }))
+              .filter((g) => g.senses.length || (includeExtraEn && g.extraSensesEn.length)),
+          },
+        };
+      }
+      const res = await fetch("/api/anki", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...authHeaders() },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        added?: number;
+        duplicates?: number;
+        media?: number;
+        deck?: string;
+      };
+      if (!res.ok) throw new Error(data.error || `Lỗi ${res.status}`);
+      setFlash(
+        `Đã gửi vào Anki: ${data.added} thẻ mới` +
+          (data.duplicates ? `, ${data.duplicates} thẻ đã có (bỏ qua)` : "") +
+          `, ${data.media} audio → deck “${data.deck}”.`
+      );
+    } catch (e) {
+      setFlash(String((e as Error).message ?? e));
+    } finally {
+      setSending(false);
+    }
+  };
+
   const download = async () => {
     if (!entry) return;
     setDownloading(true);
@@ -456,6 +515,16 @@ export default function Home() {
                 <button className="ghost" onClick={addToDeck} disabled={adding || !currentId}>
                   {adding ? "Đang thêm…" : "＋ Thêm vào bộ"}
                 </button>
+                {anki.configured && (
+                  <button
+                    className="ghost"
+                    onClick={() => sendToAnki("one")}
+                    disabled={sending || !chosenCount}
+                    title={anki.reachable === false ? `AnkiConnect chưa kết nối: ${anki.error ?? ""}` : "Gửi thẳng vào Anki desktop"}
+                  >
+                    {sending ? "Đang gửi…" : "Gửi vào Anki"}
+                  </button>
+                )}
                 <button onClick={download} disabled={downloading || !chosenCount}>
                   {downloading ? "Đang tạo…" : "Tải .apkg"}
                 </button>
@@ -488,9 +557,22 @@ export default function Home() {
               </span>
             ))}
           </div>
-          <button onClick={downloadDeck} disabled={deckBusy}>
-            {deckBusy ? "Đang tạo…" : `Tải .apkg cho cả bộ (${deck.length} từ)`}
-          </button>
+          <div className="row" style={{ marginTop: 4 }}>
+            <button onClick={downloadDeck} disabled={deckBusy}>
+              {deckBusy ? "Đang tạo…" : `Tải .apkg cho cả bộ (${deck.length} từ)`}
+            </button>
+            {anki.configured && (
+              <button className="ghost" onClick={() => sendToAnki("deck")} disabled={sending || deckBusy}>
+                {sending ? "Đang gửi…" : `Gửi cả bộ vào Anki (${deck.length} từ)`}
+              </button>
+            )}
+          </div>
+          {anki.configured && anki.reachable === false && (
+            <div className="warn" style={{ marginTop: 10 }}>
+              AnkiConnect chưa kết nối được: {anki.error} — mở Anki desktop (add-on AnkiConnect bật) rồi
+              tải lại trang.
+            </div>
+          )}
           <div className="hintbox" style={{ marginTop: 10 }}>
             Bộ thẻ giữ trong RAM 30 phút (restart app là mất). Import lại cùng một từ sẽ cập nhật thẻ
             cũ, không tạo thẻ trùng.
