@@ -3,6 +3,7 @@ import { parseViPage } from "@/lib/parse/vi";
 import { buildEntry } from "@/lib/parse/merge";
 import { putEntry } from "@/lib/store";
 import { rateLimited } from "@/lib/ratelimit";
+import { providedToken, tokenOk, expectedTokenLength } from "@/lib/auth";
 import { normalizeAudioPath, isUsAudio } from "@/lib/parse/text";
 import type { CapturedAudio } from "@/lib/types";
 
@@ -104,8 +105,11 @@ export async function POST(req: Request) {
       { status: 503, headers: CORS }
     );
   }
-  if (token && req.headers.get("x-capture-token") !== token) {
-    return Response.json({ error: "unauthorized" }, { status: 401, headers: CORS });
+  if (!tokenOk(req)) {
+    return Response.json(
+      { error: "unauthorized", got: providedToken(req).length, need: expectedTokenLength() },
+      { status: 401, headers: CORS }
+    );
   }
   if (rateLimited(clientKey(req), 6)) {
     return Response.json(

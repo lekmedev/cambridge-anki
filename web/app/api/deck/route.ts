@@ -1,11 +1,11 @@
 import { addToDeck, removeFromDeck, clearDeck, deckEntries } from "@/lib/store";
+import { tokenOk } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function unauthorized(req: Request): boolean {
-  const token = process.env.CAPTURE_TOKEN;
-  return !!token && req.headers.get("x-capture-token") !== token;
+  return !tokenOk(req);
 }
 
 export async function GET(req: Request) {

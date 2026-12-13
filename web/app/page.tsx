@@ -5,6 +5,14 @@ import type { DeckItem, Entry, Sense, WordGroup } from "@/lib/types";
 
 type Selected = Record<string, boolean>;
 
+/** Mã là hex 48 ký tự — bỏ mọi thứ khác (xuống dòng, dấu nháy, khoảng trắng dán kèm). */
+const cleanToken = (v: string) => (v ?? "").replace(/[^0-9a-fA-F]/g, "").toLowerCase();
+
+/** Cookie để server tự xác thực khi localStorage bị xoá (Safari/ITP, chế độ riêng tư). */
+const setTokenCookie = (t: string) => {
+  document.cookie = `anki_token=${encodeURIComponent(t)}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
+};
+
 export default function Home() {
   const [entry, setEntry] = useState<Entry | null>(null);
   const [selected, setSelected] = useState<Selected>({});
@@ -34,9 +42,15 @@ export default function Home() {
       const q = params.toString();
       window.history.replaceState(null, "", window.location.pathname + (q ? `?${q}` : ""));
     }
-    const saved = k || localStorage.getItem("ankiToken") || "";
-    if (saved) setToken(saved);
-    else setShowToken(true);
+    const fromCookie = decodeURIComponent(
+      document.cookie.match(/(?:^|;\s*)anki_token=([^;]+)/)?.[1] ?? ""
+    );
+    const saved = cleanToken(k || localStorage.getItem("ankiToken") || fromCookie || "");
+    if (saved) {
+      if (localStorage.getItem("ankiToken") !== saved) localStorage.setItem("ankiToken", saved);
+      setTokenCookie(saved);
+      setToken(saved);
+    } else setShowToken(true);
     fetch("/api/deck", { headers: saved ? { "x-capture-token": saved } : {} })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((d: { items?: DeckItem[] }) => setDeck(d.items ?? []))
@@ -113,12 +127,14 @@ export default function Home() {
     );
   };
 
-  const authHeaders = (): Record<string, string> =>
-    token ? { "x-capture-token": token } : {};
+  const authHeaders = (tk?: string): Record<string, string> => {
+    const t = cleanToken(tk ?? token);
+    return t ? { "x-capture-token": t } : {};
+  };
 
-  const refreshDeck = async () => {
+  const refreshDeck = async (tk?: string) => {
     try {
-      const r = await fetch("/api/deck", { headers: authHeaders() });
+      const r = await fetch("/api/deck", { headers: authHeaders(tk) });
       if (r.status === 401) {
         setShowToken(true);
         setError("Cần mã truy cập để dùng bộ thẻ.");
@@ -142,10 +158,18 @@ export default function Home() {
         headers: { "content-type": "application/json", ...authHeaders() },
         body: JSON.stringify({ url: urlInput }),
       });
-      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        error?: string;
+        got?: number;
+        need?: number;
+      };
       if (res.status === 401) {
         setShowToken(true);
-        throw new Error("Sai hoặc thiếu mã truy cập — nhập lại ở ô “Mã truy cập” bên dưới.");
+        throw new Error(
+          `Mã không khớp: trình duyệt gửi ${data.got ?? 0} ký tự, server cần ${data.need ?? 48}. ` +
+            `Dán lại đúng mã ở ô “Mã truy cập” bên dưới rồi bấm Lưu.`
+        );
       }
       if (!res.ok || !data.id) throw new Error(data.error || `Lỗi ${res.status}`);
       const r = await fetch(`/api/entry/${data.id}`);
@@ -247,14 +271,15 @@ export default function Home() {
   };
 
   const saveToken = async () => {
-    const t = token.trim();
+    const t = cleanToken(token);
     if (!t) return;
     localStorage.setItem("ankiToken", t);
+    setTokenCookie(t);
     setToken(t);
     setShowToken(false);
     setError("");
     setState(entry ? "ready" : "idle");
-    await refreshDeck();
+    await refreshDeck(t);
   };
 
   const download = async () => {
@@ -478,17 +503,28 @@ export default function Home() {
           <label className="field">Mã truy cập (CAPTURE_TOKEN)</label>
           <div className="row">
             <input
-              type="password"
-              placeholder="dán mã 48 ký tự"
+              type="text"
+              name="anki-token"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", letterSpacing: 0.5 }}
+              placeholder="dán mã 48 ký tự hex"
               value={token}
               onChange={(e) => setToken(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveToken();
+              }}
             />
-            <button onClick={saveToken} disabled={!token.trim()}>
+            <button onClick={saveToken} disabled={!cleanToken(token)}>
               Lưu
             </button>
           </div>
           <div className="hintbox" style={{ marginTop: 8 }}>
-            Lưu một lần trên mỗi máy. Không có mã thì chỉ xem được, không lấy dữ liệu hay tải .apkg.
+            Đã nhận <strong>{cleanToken(token).length}</strong>/48 ký tự (tự bỏ khoảng trắng, dấu
+            nháy, xuống dòng khi dán). Lưu một lần trên mỗi máy; không có mã thì chỉ xem được, không
+            lấy dữ liệu hay tải .apkg.
           </div>
         </div>
       )}
