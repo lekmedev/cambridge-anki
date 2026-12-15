@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeckItem, Entry, Sense, WordGroup } from "@/lib/types";
 
 type Selected = Record<string, boolean>;
@@ -36,6 +36,12 @@ export default function Home() {
     configured: false,
   });
   const [sending, setSending] = useState(false);
+  const [tab, setTab] = useState<"create" | "deck" | "settings">("create");
+  const [search, setSearch] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const urlInputRef = useRef<HTMLInputElement>(null);
+  const tokenInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -54,7 +60,10 @@ export default function Home() {
       if (localStorage.getItem("ankiToken") !== saved) localStorage.setItem("ankiToken", saved);
       setTokenCookie(saved);
       setToken(saved);
-    } else setShowToken(true);
+    } else {
+      setShowToken(true);
+      setTab("settings");
+    }
     fetch("/api/deck", { headers: saved ? { "x-capture-token": saved } : {} })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((d: { items?: DeckItem[] }) => setDeck(d.items ?? []))
@@ -102,6 +111,11 @@ export default function Home() {
     [entry, selected, includeExtraEn]
   );
 
+  const filteredDeck = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? deck.filter((d) => d.headword.toLowerCase().includes(q)) : deck;
+  }, [deck, search]);
+
   const audioFor = (g: WordGroup) => {
     const path = g.pron.audioPath;
     if (!path || !entry) return "";
@@ -147,6 +161,7 @@ export default function Home() {
       const r = await fetch("/api/deck", { headers: authHeaders(tk) });
       if (r.status === 401) {
         setShowToken(true);
+        setTab("settings");
         setError("Cần mã truy cập để dùng bộ thẻ.");
         return;
       }
@@ -159,6 +174,8 @@ export default function Home() {
 
   const fetchFromUrl = async () => {
     if (!urlInput.trim()) return;
+    setTab("create");
+    setDrawerOpen(false);
     setFetching(true);
     setError("");
     setFlash("");
@@ -176,6 +193,7 @@ export default function Home() {
       };
       if (res.status === 401) {
         setShowToken(true);
+        setTab("settings");
         throw new Error(
           `Mã không khớp: trình duyệt gửi ${data.got ?? 0} ký tự, server cần ${data.need ?? 48}. ` +
             `Dán lại đúng mã ở ô “Mã truy cập” bên dưới rồi bấm Lưu.`
@@ -377,240 +395,599 @@ export default function Home() {
     }
   };
 
-  return (
-    <main className="wrap">
-      <div className="top">
-        <h1>Cambridge → Anki</h1>
-        <span>thẻ tối giản, có audio và nghĩa tiếng Việt</span>
-      </div>
+  const tokenLen = cleanToken(token).length;
 
-      <div className="card">
-        <div className="hintbox">
-          Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ.
-          Không cần extension, dùng được trên điện thoại.
-        </div>
-        <div className="row" style={{ marginTop: 14 }}>
-          <input
-            type="url"
-            inputMode="url"
-            placeholder="https://dictionary.cambridge.org/dictionary/english/home"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") fetchFromUrl();
+  const go = (next: "create" | "deck" | "settings") => {
+    setTab(next);
+    setDrawerOpen(false);
+  };
+  const focusUrl = () => {
+    go("create");
+    window.setTimeout(() => {
+      urlInputRef.current?.focus();
+      urlInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 30);
+  };
+  const focusToken = () => {
+    go("settings");
+    window.setTimeout(() => tokenInputRef.current?.focus(), 30);
+  };
+  const onMenuClick = () => {
+    if (window.innerWidth < 1024) setDrawerOpen(true);
+    else setCollapsed((c) => !c);
+  };
+  const onSearchChange = (v: string) => {
+    setSearch(v);
+    if (v.trim() && tab !== "deck") setTab("deck");
+  };
+
+  return (
+    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "")}>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={collapsed ? "Mở thanh bên" : "Đóng thanh bên"}
+            onClick={onMenuClick}
+          >
+            <Icon name="menu" />
+          </button>
+          <a
+            className="brand"
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              focusUrl();
             }}
+          >
+            <span className="brand-mark">
+              <Icon name="cards" size={18} />
+            </span>
+            <span className="brand-name">
+              Cambridge <span className="brand-arrow">→</span> Anki
+            </span>
+          </a>
+        </div>
+
+        <div className="topbar-search">
+          <Icon name="search" size={18} />
+          <input
+            type="text"
+            inputMode="search"
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Tìm trong bộ thẻ…"
+            aria-label="Tìm trong bộ thẻ"
           />
-          <button onClick={fetchFromUrl} disabled={!urlInput.trim() || fetching}>
-            {fetching ? "Đang lấy…" : "Lấy dữ liệu"}
+          {search && (
+            <button type="button" className="icon-btn sm" aria-label="Xoá tìm kiếm" onClick={() => setSearch("")}>
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="topbar-right">
+          {!token && (
+            <button type="button" className="btn yellow topbar-cta" onClick={focusToken}>
+              Nhập mã truy cập
+            </button>
+          )}
+          {token && deck.length > 0 && (
+            <button type="button" className="btn yellow topbar-cta" onClick={downloadDeck} disabled={deckBusy}>
+              {deckBusy ? "Đang tạo…" : "Tải .apkg (" + deck.length + ")"}
+            </button>
+          )}
+          <button type="button" className="icon-btn primary-round" aria-label="Tạo thẻ mới" title="Tạo thẻ mới" onClick={focusUrl}>
+            <Icon name="plus" />
+          </button>
+          <button
+            type="button"
+            className={"icon-btn avatar" + (tab === "settings" ? " active" : "")}
+            aria-label="Cài đặt"
+            title="Cài đặt"
+            onClick={() => go("settings")}
+          >
+            <Icon name="settings" />
           </button>
         </div>
-        <div className="hintbox" style={{ marginTop: 10 }}>
-          Điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào đây. Nhận cả link{" "}
-          <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code> và{" "}
-          <code>/vi/dictionary/...</code>.
-        </div>
-      </div>
+      </header>
 
-      {state === "loading" && <div className="card spin">Đang phân tích dữ liệu…</div>}
+      <aside className="sidebar" aria-label="Thanh bên">
+        <nav className="side-nav" aria-label="Mục chính">
+          <button
+            type="button"
+            className={"nav-item" + (tab === "create" ? " active" : "")}
+            aria-current={tab === "create" ? "page" : undefined}
+            onClick={() => go("create")}
+          >
+            <Icon name="cards" />
+            <span>Tạo thẻ</span>
+          </button>
+          <button
+            type="button"
+            className={"nav-item" + (tab === "deck" ? " active" : "")}
+            aria-current={tab === "deck" ? "page" : undefined}
+            onClick={() => go("deck")}
+          >
+            <Icon name="library" />
+            <span>Bộ thẻ</span>
+            {deck.length > 0 && <span className="nav-count">{deck.length}</span>}
+          </button>
+          <button
+            type="button"
+            className={"nav-item" + (tab === "settings" ? " active" : "")}
+            aria-current={tab === "settings" ? "page" : undefined}
+            onClick={() => go("settings")}
+          >
+            <Icon name="settings" />
+            <span>Cài đặt</span>
+          </button>
+        </nav>
 
-      {state === "error" && (
-        <div className="card">
-          <div className="warn">{error}</div>
-          <div className="row" style={{ marginTop: 14 }}>
-            <button
-              className="ghost"
-              onClick={() => {
-                setError("");
-                setState("idle");
-              }}
-            >
-              ← Dán link khác
-            </button>
-          </div>
-        </div>
-      )}
-
-      {flash && (
-        <div className="card">
-          <div className="hintbox">{flash}</div>
-        </div>
-      )}
-
-      {state === "ready" && entry && (
-        <>
-          <div className="card">
-            <div className="headword">{entry.headword}</div>
-            <div className="badges">
-              {entry.groups.map((g) => (
-                <span className="badge gray" key={g.id}>
-                  {g.pos}
-                  {g.cefr ? ` · ${g.cefr}` : ""}
-                </span>
-              ))}
-            </div>
-            {entry.warnings.map((w) => (
-              <div className="warn" key={w}>
-                {w}
-              </div>
-            ))}
-          </div>
-
-          <div className="card">
-            <div className="hintbox" style={{ marginBottom: 6 }}>
-              Mặc định mỗi từ loại chỉ giữ <strong>1 nghĩa chính</strong>. Tick thêm nếu bạn thấy cần —
-              thẻ càng ít chữ càng dễ nhớ.
-            </div>
-            {entry.groups.map((g) => (
-              <GroupEditor
-                key={g.id}
-                group={g}
-                audio={audioFor(g)}
-                selected={selected}
-                onToggle={toggle}
-                onGroup={setGroup}
-                onVi={setVi}
-              />
-            ))}
-          </div>
-
-          <div className="card">
-            <label className="field">Tên deck</label>
-            <input type="text" value={deckName} onChange={(e) => setDeckName(e.target.value)} />
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={includeDefinitionEn}
-                onChange={(e) => setIncludeDefinitionEn(e.target.checked)}
-              />
-              Hiện định nghĩa tiếng Anh ở mặt sau
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={includeExtraEn}
-                onChange={(e) => setIncludeExtraEn(e.target.checked)}
-              />
-              Thêm nghĩa tiếng Anh chưa có bản Việt
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={audioOnBack}
-                onChange={(e) => setAudioOnBack(e.target.checked)}
-              />
-              Phát lại audio khi xem đáp án (tắt nếu bạn chỉ muốn nghe 1 lần)
-            </label>
-            <div className="hintbox" style={{ marginTop: 10 }}>
-              Audio tự phát khi mở thẻ. Nếu không nghe thấy: Anki desktop → Tools → Preferences →
-              Audio → bật <em>Automatically play audio</em>.
-            </div>
-          </div>
-
-          <div className="sticky">
-            <div className="inner">
-              <div className="hintbox">
-                {chosenCount} thẻ · {entry.media.length} audio
-              </div>
-              <div className="row">
-                <button className="ghost" onClick={addToDeck} disabled={adding || !currentId}>
-                  {adding ? "Đang thêm…" : "＋ Thêm vào bộ"}
-                </button>
-                {anki.configured && (
-                  <button
-                    className="ghost"
-                    onClick={() => sendToAnki("one")}
-                    disabled={sending || !chosenCount}
-                    title={anki.reachable === false ? `AnkiConnect chưa kết nối: ${anki.error ?? ""}` : "Gửi thẳng vào Anki desktop"}
-                  >
-                    {sending ? "Đang gửi…" : "Gửi vào Anki"}
-                  </button>
-                )}
-                <button onClick={download} disabled={downloading || !chosenCount}>
-                  {downloading ? "Đang tạo…" : "Tải .apkg"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {deck.length > 0 && (
-        <div className="card">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h3 style={{ margin: 0 }}>Bộ thẻ ({deck.length} từ)</h3>
-            <button className="ghost sm" onClick={clearDeckItems} disabled={deckBusy}>
-              xoá hết
-            </button>
-          </div>
-          <div className="queue">
-            {deck.map((d) => (
-              <span className="chip" key={d.id}>
-                {d.headword}
-                <button
-                  className="ghost sm"
-                  aria-label={`bỏ ${d.headword}`}
-                  onClick={() => removeDeckItem(d.id)}
-                  disabled={deckBusy}
-                >
-                  ✕
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="row" style={{ marginTop: 4 }}>
-            <button onClick={downloadDeck} disabled={deckBusy}>
-              {deckBusy ? "Đang tạo…" : `Tải .apkg cho cả bộ (${deck.length} từ)`}
-            </button>
-            {anki.configured && (
-              <button className="ghost" onClick={() => sendToAnki("deck")} disabled={sending || deckBusy}>
-                {sending ? "Đang gửi…" : `Gửi cả bộ vào Anki (${deck.length} từ)`}
+        <hr className="side-sep" />
+        <div className="side-label">Bộ thẻ của bạn</div>
+        {deck.length === 0 ? (
+          <p className="side-empty">Chưa có từ nào. Dán link Cambridge để thêm thẻ đầu tiên.</p>
+        ) : (
+          <div className="side-words">
+            {deck.slice(0, 12).map((d) => (
+              <button
+                type="button"
+                className="side-word"
+                key={d.id}
+                onClick={() => {
+                  setSearch(d.headword);
+                  go("deck");
+                }}
+              >
+                <Icon name="book" size={18} />
+                <span>{d.headword}</span>
               </button>
-            )}
+            ))}
           </div>
-          {anki.configured && anki.reachable === false && (
-            <div className="warn" style={{ marginTop: 10 }}>
-              AnkiConnect chưa kết nối được: {anki.error} — mở Anki desktop (add-on AnkiConnect bật) rồi
-              tải lại trang.
+        )}
+
+        <div className="side-foot">
+          <div className={"status-line " + (token ? "ok" : "warn")}>
+            <span className="dot" />
+            {token ? "Đã có mã truy cập" : "Chưa có mã truy cập"}
+          </div>
+          {anki.configured && (
+            <div className={"status-line " + (anki.reachable === false ? "warn" : "ok")}>
+              <span className="dot" />
+              {anki.reachable === false ? "Anki desktop chưa kết nối" : "Anki desktop sẵn sàng"}
             </div>
           )}
-          <div className="hintbox" style={{ marginTop: 10 }}>
-            Bộ thẻ giữ trong RAM 30 phút (restart app là mất). Import lại cùng một từ sẽ cập nhật thẻ
-            cũ, không tạo thẻ trùng.
-          </div>
         </div>
-      )}
+      </aside>
+      {drawerOpen && <div className="side-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />}
 
-      {showToken && (
-        <div className="card">
-          <label className="field">Mã truy cập (CAPTURE_TOKEN)</label>
-          <div className="row">
-            <input
-              type="text"
-              name="anki-token"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", letterSpacing: 0.5 }}
-              placeholder="dán mã 48 ký tự hex"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") saveToken();
-              }}
-            />
-            <button onClick={saveToken} disabled={!cleanToken(token)}>
-              Lưu
+      <main className="main">
+        <div className="content">
+          <header className="page-head">
+            <h1>Thư viện của bạn</h1>
+            <p className="page-sub">Cambridge → Anki — thẻ tối giản, có audio và nghĩa tiếng Việt</p>
+          </header>
+
+          <div className="tabs" role="tablist" aria-label="Các mục">
+            <button
+              type="button"
+              role="tab"
+              id="tab-create"
+              aria-selected={tab === "create"}
+              aria-controls="panel-create"
+              className={"tab" + (tab === "create" ? " active" : "")}
+              onClick={() => go("create")}
+            >
+              Tạo thẻ
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-deck"
+              aria-selected={tab === "deck"}
+              aria-controls="panel-deck"
+              className={"tab" + (tab === "deck" ? " active" : "")}
+              onClick={() => go("deck")}
+            >
+              Bộ thẻ{deck.length > 0 ? " (" + deck.length + ")" : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-settings"
+              aria-selected={tab === "settings"}
+              aria-controls="panel-settings"
+              className={"tab" + (tab === "settings" ? " active" : "")}
+              onClick={() => go("settings")}
+            >
+              Cài đặt
             </button>
           </div>
-          <div className="hintbox" style={{ marginTop: 8 }}>
-            Đã nhận <strong>{cleanToken(token).length}</strong>/48 ký tự (tự bỏ khoảng trắng, dấu
-            nháy, xuống dòng khi dán). Lưu một lần trên mỗi máy; không có mã thì chỉ xem được, không
-            lấy dữ liệu hay tải .apkg.
-          </div>
+
+          <form
+            className="banner"
+            onSubmit={(e) => {
+              e.preventDefault();
+              fetchFromUrl();
+            }}
+          >
+            <span className="banner-icon" aria-hidden="true">
+              <Icon name="cards" />
+            </span>
+            <span className="banner-label">Tạo thẻ từ Cambridge</span>
+            <div className="banner-form">
+              <input
+                ref={urlInputRef}
+                type="url"
+                inputMode="url"
+                placeholder="https://dictionary.cambridge.org/dictionary/english/home"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                aria-label="Link Cambridge"
+              />
+              <button type="submit" className="btn primary" disabled={!urlInput.trim() || fetching}>
+                {fetching ? "Đang lấy…" : "Lấy dữ liệu"}
+              </button>
+            </div>
+          </form>
+          <p className="banner-hint">
+            Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ. Không cần
+            extension, dùng được trên điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào
+            đây. Nhận cả link <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code>{" "}
+            và <code>/vi/dictionary/...</code>.
+          </p>
+
+          {flash && (
+            <div className="flash" role="status">
+              <Icon name="check" size={18} />
+              <span>{flash}</span>
+              <button type="button" className="icon-btn sm" aria-label="Đóng thông báo" onClick={() => setFlash("")}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          )}
+
+          {tab === "create" && (
+            <section id="panel-create" role="tabpanel" aria-labelledby="tab-create" className="panel-wrap">
+              {state === "idle" && !entry && (
+                <div className="empty">
+                  <span className="empty-icon" aria-hidden="true">
+                    <Icon name="book" size={26} />
+                  </span>
+                  <h2>Chưa có thẻ nào đang soạn</h2>
+                  <p>
+                    Dán link một từ trên Cambridge vào ô phía trên rồi bấm <strong>Lấy dữ liệu</strong>. App
+                    sẽ tự lấy trang EN + trang VI + audio và dựng thẻ để bạn chọn nghĩa.
+                  </p>
+                </div>
+              )}
+
+              {state === "loading" && (
+                <div className="panel loading-panel" role="status">
+                  <span className="spinner" aria-hidden="true" />
+                  <span>Đang phân tích dữ liệu…</span>
+                </div>
+              )}
+
+              {state === "error" && (
+                <div className="panel">
+                  <div className="alert error" role="alert">
+                    <Icon name="alert" size={18} />
+                    <span>{error}</span>
+                  </div>
+                  <div className="row" style={{ marginTop: 16 }}>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => {
+                        setError("");
+                        setState("idle");
+                      }}
+                    >
+                      <Icon name="arrowLeft" size={16} />
+                      Dán link khác
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {state === "ready" && entry && (
+                <>
+                  <article className="word-head">
+                    <span className="word-mark" aria-hidden="true">
+                      {entry.headword.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div>
+                      <h2 className="headword">{entry.headword}</h2>
+                      <div className="badges">
+                        {entry.groups.map((g) => (
+                          <span className="badge" key={g.id}>
+                            {g.pos}
+                            {g.cefr ? " · " + g.cefr : ""}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </article>
+
+                  {entry.warnings.map((w) => (
+                    <div className="alert warn" key={w}>
+                      <Icon name="alert" size={18} />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+
+                  <div className="panel">
+                    <div className="panel-head">
+                      <h3>Chọn nghĩa đưa vào thẻ</h3>
+                      <p className="panel-sub">
+                        Mặc định mỗi từ loại chỉ giữ <strong>1 nghĩa chính</strong>. Tick thêm nếu bạn thấy
+                        cần — thẻ càng ít chữ càng dễ nhớ.
+                      </p>
+                    </div>
+                    {entry.groups.map((g) => (
+                      <GroupEditor
+                        key={g.id}
+                        group={g}
+                        audio={audioFor(g)}
+                        selected={selected}
+                        onToggle={toggle}
+                        onGroup={setGroup}
+                        onVi={setVi}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="sticky">
+                    <div className="sticky-inner">
+                      <div className="sticky-meta">
+                        <strong>{chosenCount} thẻ</strong> · {entry.media.length} audio
+                      </div>
+                      <div className="sticky-actions">
+                        <button type="button" className="btn ghost" onClick={() => go("settings")}>
+                          <Icon name="settings" size={16} />
+                          Tuỳ chọn
+                        </button>
+                        <button type="button" className="btn ghost" onClick={addToDeck} disabled={adding || !currentId}>
+                          <Icon name="plus" size={16} />
+                          {adding ? "Đang thêm…" : "Thêm vào bộ"}
+                        </button>
+                        {anki.configured && (
+                          <button
+                            type="button"
+                            className="btn ghost"
+                            onClick={() => sendToAnki("one")}
+                            disabled={sending || !chosenCount}
+                            title={
+                              anki.reachable === false
+                                ? "AnkiConnect chưa kết nối: " + (anki.error ?? "")
+                                : "Gửi thẳng vào Anki desktop"
+                            }
+                          >
+                            <Icon name="send" size={16} />
+                            {sending ? "Đang gửi…" : "Gửi vào Anki"}
+                          </button>
+                        )}
+                        <button type="button" className="btn primary" onClick={download} disabled={downloading || !chosenCount}>
+                          <Icon name="download" size={16} />
+                          {downloading ? "Đang tạo…" : "Tải .apkg"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {tab === "deck" && (
+            <section id="panel-deck" role="tabpanel" aria-labelledby="tab-deck" className="panel-wrap">
+              {deck.length === 0 ? (
+                <div className="empty">
+                  <span className="empty-icon" aria-hidden="true">
+                    <Icon name="library" size={26} />
+                  </span>
+                  <h2>Bộ thẻ đang trống</h2>
+                  <p>
+                    Dán link Cambridge ở ô phía trên, chọn nghĩa rồi bấm <strong>Thêm vào bộ</strong>. Các từ
+                    đã thêm sẽ nằm ở đây để gửi vào Anki hoặc tải .apkg.
+                  </p>
+                  <button type="button" className="btn primary" onClick={() => go("create")}>
+                    Tới Tạo thẻ
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="deck-head">
+                    <div>
+                      <h2 className="section-title">
+                        Bộ thẻ{" "}
+                        <span className="count">
+                          ({filteredDeck.length}
+                          {search.trim() ? "/" + deck.length : ""} từ)
+                        </span>
+                      </h2>
+                      <p className="panel-sub">
+                        Bộ thẻ giữ trong RAM 30 phút (restart app là mất). Import lại cùng một từ sẽ cập nhật
+                        thẻ cũ, không tạo thẻ trùng.
+                      </p>
+                    </div>
+                    <div className="deck-actions">
+                      <button type="button" className="btn primary" onClick={downloadDeck} disabled={deckBusy}>
+                        <Icon name="download" size={16} />
+                        {deckBusy ? "Đang tạo…" : "Tải .apkg cho cả bộ (" + deck.length + " từ)"}
+                      </button>
+                      {anki.configured && (
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => sendToAnki("deck")}
+                          disabled={sending || deckBusy}
+                        >
+                          <Icon name="send" size={16} />
+                          {sending ? "Đang gửi…" : "Gửi cả bộ vào Anki (" + deck.length + " từ)"}
+                        </button>
+                      )}
+                      <button type="button" className="btn ghost danger" onClick={clearDeckItems} disabled={deckBusy}>
+                        <Icon name="trash" size={16} />
+                        Xoá hết
+                      </button>
+                    </div>
+                  </div>
+
+                  {anki.configured && anki.reachable === false && (
+                    <div className="alert warn" style={{ marginBottom: 16 }}>
+                      <Icon name="alert" size={18} />
+                      <span>
+                        AnkiConnect chưa kết nối được: {anki.error} — mở Anki desktop (add-on AnkiConnect bật)
+                        rồi tải lại trang.
+                      </span>
+                    </div>
+                  )}
+
+                  {filteredDeck.length === 0 ? (
+                    <div className="empty">
+                      <span className="empty-icon" aria-hidden="true">
+                        <Icon name="search" size={26} />
+                      </span>
+                      <h2>Không tìm thấy từ nào</h2>
+                      <p>Không có từ nào khớp “{search.trim()}” trong bộ thẻ.</p>
+                      <button type="button" className="btn ghost" onClick={() => setSearch("")}>
+                        Xoá tìm kiếm
+                      </button>
+                    </div>
+                  ) : (
+                    <ul className="set-list">
+                      {filteredDeck.map((d) => (
+                        <li className="set-row" key={d.id}>
+                          <span className="set-icon" aria-hidden="true">
+                            <Icon name="cards" />
+                          </span>
+                          <div className="set-info">
+                            <span className="set-title">{d.headword}</span>
+                            <span className="set-meta">
+                              {d.groups} nhóm từ loại · {d.audio} audio
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-btn danger"
+                            aria-label={"Bỏ " + d.headword + " khỏi bộ thẻ"}
+                            title="Bỏ khỏi bộ thẻ"
+                            onClick={() => removeDeckItem(d.id)}
+                            disabled={deckBusy}
+                          >
+                            <Icon name="trash" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
+          {tab === "settings" && (
+            <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" className="panel-wrap settings-grid">
+              <div className="panel">
+                <div className="panel-head">
+                  <h3>Mã truy cập</h3>
+                  <p className="panel-sub">
+                    Lưu một lần trên mỗi máy; không có mã thì chỉ xem được, không lấy dữ liệu hay tải .apkg.
+                  </p>
+                </div>
+                <div className="token-row">
+                  <input
+                    ref={tokenInputRef}
+                    type="text"
+                    name="anki-token"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="mono"
+                    placeholder="dán mã 48 ký tự hex"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") saveToken();
+                    }}
+                    aria-label="Mã truy cập (CAPTURE_TOKEN)"
+                  />
+                  <button type="button" className="btn primary" onClick={saveToken} disabled={!cleanToken(token)}>
+                    Lưu
+                  </button>
+                </div>
+                <div className="token-meter">
+                  <div className="meter" aria-hidden="true">
+                    <span style={{ width: Math.min(100, (tokenLen / 48) * 100) + "%" }} />
+                  </div>
+                  <span className="muted small">
+                    Đã nhận <strong>{tokenLen}</strong>/48 ký tự (tự bỏ khoảng trắng, dấu nháy, xuống dòng khi
+                    dán).
+                  </span>
+                </div>
+                <div className={"status-line " + (tokenLen === 48 ? "ok" : "warn")}>
+                  <span className="dot" />
+                  {tokenLen === 48 ? "Mã hợp lệ — đã lưu trên máy này." : "Chưa đủ 48 ký tự."}
+                </div>
+              </div>
+
+              <div className="panel">
+                <div className="panel-head">
+                  <h3>Tuỳ chọn thẻ</h3>
+                  <p className="panel-sub">Áp dụng cho lần tải .apkg và gửi vào Anki tiếp theo.</p>
+                </div>
+                <label className="field" htmlFor="deck-name">
+                  Tên deck
+                </label>
+                <input id="deck-name" type="text" value={deckName} onChange={(e) => setDeckName(e.target.value)} />
+                <div className="checks">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={includeDefinitionEn}
+                      onChange={(e) => setIncludeDefinitionEn(e.target.checked)}
+                    />
+                    <span>
+                      <strong>Hiện định nghĩa tiếng Anh ở mặt sau</strong>
+                    </span>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={includeExtraEn}
+                      onChange={(e) => setIncludeExtraEn(e.target.checked)}
+                    />
+                    <span>
+                      <strong>Thêm nghĩa tiếng Anh chưa có bản Việt</strong>
+                    </span>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={audioOnBack}
+                      onChange={(e) => setAudioOnBack(e.target.checked)}
+                    />
+                    <span>
+                      <strong>Phát lại audio khi xem đáp án</strong>
+                      <small>tắt nếu bạn chỉ muốn nghe 1 lần</small>
+                    </span>
+                  </label>
+                </div>
+                <div className="note">
+                  Audio tự phát khi mở thẻ. Nếu không nghe thấy: Anki desktop → Tools → Preferences → Audio →
+                  bật <em>Automatically play audio</em>.
+                </div>
+              </div>
+            </section>
+          )}
         </div>
-      )}
-    </main>
+      </main>
+    </div>
   );
 }
 
@@ -622,6 +999,131 @@ function defaultSelection(entry: Entry): Selected {
     });
   }
   return out;
+}
+
+type IconName =
+  | "menu"
+  | "search"
+  | "plus"
+  | "x"
+  | "cards"
+  | "library"
+  | "settings"
+  | "book"
+  | "trash"
+  | "check"
+  | "alert"
+  | "download"
+  | "send"
+  | "arrowLeft";
+
+function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  const p = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (name) {
+    case "menu":
+      return (
+        <svg {...p}>
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      );
+    case "search":
+      return (
+        <svg {...p}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+      );
+    case "plus":
+      return (
+        <svg {...p}>
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case "x":
+      return (
+        <svg {...p}>
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      );
+    case "cards":
+      return (
+        <svg {...p}>
+          <rect x="8" y="4" width="12" height="15" rx="2.5" />
+          <path d="M5 8v9.5A2.5 2.5 0 0 0 7.5 20H16" />
+        </svg>
+      );
+    case "library":
+      return (
+        <svg {...p}>
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H8v16H5.5A1.5 1.5 0 0 1 4 18.5z" />
+          <path d="M8 4h4v16H8z" />
+          <path d="m13.6 5.2 3.2-.9a1.5 1.5 0 0 1 1.9 1.1l2 9.4a1.5 1.5 0 0 1-1.1 1.8l-2.6.6" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...p}>
+          <path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h6M14 18h6" />
+          <circle cx="14" cy="6" r="2" />
+          <circle cx="8" cy="12" r="2" />
+          <circle cx="12" cy="18" r="2" />
+        </svg>
+      );
+    case "book":
+      return (
+        <svg {...p}>
+          <path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+          <path d="M5 17a3 3 0 0 1 3-3h9" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...p}>
+          <path d="M4 7h16M9 7V5h6v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M10 11v6M14 11v6" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg {...p}>
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      );
+    case "alert":
+      return (
+        <svg {...p}>
+          <path d="M12 4 3.5 19h17z" />
+          <path d="M12 10v4M12 16.5v.2" />
+        </svg>
+      );
+    case "download":
+      return (
+        <svg {...p}>
+          <path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14" />
+        </svg>
+      );
+    case "send":
+      return (
+        <svg {...p}>
+          <path d="M21 3 10.5 13.5M21 3l-6.5 18-4-8.5L2 8.5z" />
+        </svg>
+      );
+    case "arrowLeft":
+      return (
+        <svg {...p}>
+          <path d="M19 12H5M11 6l-6 6 6 6" />
+        </svg>
+      );
+  }
 }
 
 function GroupEditor({
@@ -643,37 +1145,40 @@ function GroupEditor({
 
   return (
     <div className="group">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h3>
+      <div className="group-head">
+        <h4>
           {group.pos}
-          {group.cefr ? ` · ${group.cefr}` : ""}
-          {group.pron.ipa ? <span className="ipa"> /{group.pron.ipa}/</span> : null}
-        </h3>
-        <button className="ghost sm" onClick={() => onGroup(group, !anyOn)}>
-          {anyOn ? "bỏ chọn" : "chọn hết"}
+          {group.cefr ? " · " + group.cefr : ""}
+          {group.pron.ipa ? <span className="ipa">/{group.pron.ipa}/</span> : null}
+        </h4>
+        <button type="button" className="btn ghost sm" onClick={() => onGroup(group, !anyOn)}>
+          {anyOn ? "Bỏ chọn" : "Chọn hết"}
         </button>
       </div>
 
       {audio ? (
-        <audio controls src={audio} style={{ width: "100%", height: 34, marginTop: 8 }} />
+        <audio className="audio" controls src={audio} />
       ) : (
-        <div className="hintbox">không có audio US</div>
+        <div className="muted small">không có audio US</div>
       )}
 
-      {group.senses.map((s, i) => (
-        <SenseRow
-          key={s.senseId}
-          sense={s}
-          primary={i === 0}
-          checked={!!selected[s.senseId]}
-          onToggle={() => onToggle(s.senseId)}
-          onVi={(v) => onVi(group.id, s.senseId, v)}
-        />
-      ))}
+      <div className="senses">
+        {group.senses.map((s, i) => (
+          <SenseRow
+            key={s.senseId}
+            sense={s}
+            primary={i === 0}
+            checked={!!selected[s.senseId]}
+            onToggle={() => onToggle(s.senseId)}
+            onVi={(v) => onVi(group.id, s.senseId, v)}
+          />
+        ))}
+      </div>
 
       {group.extraSensesEn.length > 0 && (
-        <div className="hintbox" style={{ marginTop: 10 }}>
-          +{group.extraSensesEn.length} nghĩa tiếng Anh không có bản Việt (không xuất trừ khi bật ở dưới)
+        <div className="muted small" style={{ marginTop: 10 }}>
+          +{group.extraSensesEn.length} nghĩa tiếng Anh không có bản Việt (không xuất trừ khi bật “Thêm nghĩa
+          tiếng Anh chưa có bản Việt” ở tab Cài đặt)
         </div>
       )}
     </div>
@@ -694,27 +1199,26 @@ function SenseRow({
   onVi: (v: string) => void;
 }) {
   return (
-    <div className="sense" style={{ opacity: checked ? 1 : 0.4 }}>
-      <input type="checkbox" checked={checked} onChange={onToggle} />
-      <div className="body">
-        <div className="row" style={{ gap: 8 }}>
+    <div className={"sense" + (checked ? "" : " off")}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onToggle}
+        aria-label={"Chọn nghĩa: " + (sense.definitionVi || sense.definitionEn)}
+      />
+      <div className="sense-body">
+        <div className="sense-top">
           <input
             type="text"
-            style={{
-              fontWeight: 600,
-              padding: "5px 6px",
-              border: "1px solid transparent",
-              background: "transparent",
-              fontSize: 16,
-              flex: 1,
-            }}
+            className="sense-vi"
             value={sense.definitionVi ?? ""}
             onChange={(e) => onVi(e.target.value)}
             placeholder="(chưa có nghĩa Việt)"
+            aria-label="Nghĩa tiếng Việt"
           />
-          {primary && <span className="badge">chính</span>}
+          {primary && <span className="badge soft">chính</span>}
         </div>
-        <div className="en">{sense.definitionEn}</div>
+        <div className="sense-en">{sense.definitionEn}</div>
       </div>
     </div>
   );
