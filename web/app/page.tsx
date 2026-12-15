@@ -378,38 +378,58 @@ export default function Home() {
   };
 
   return (
-    <main className="wrap">
-      <div className="top">
-        <h1>Cambridge → Anki</h1>
-        <span>thẻ tối giản, có audio và nghĩa tiếng Việt</span>
-      </div>
+    <>
+      <header className="qz-header">
+        <div className="qz-header-inner">
+          <div className="qz-logo">
+            Cambridge<span>Anki</span>
+          </div>
+          <nav className="qz-nav">
+            <a href="#tao-the" className="active">
+              Tạo thẻ
+            </a>
+            <a href="#bo-the">Bộ thẻ{deck.length ? ` (${deck.length})` : ""}</a>
+          </nav>
+          <div className="qz-header-right">
+            <span className="qz-avatar" title="Cambridge → Anki">
+              C
+            </span>
+          </div>
+        </div>
+      </header>
 
-      <div className="card">
-        <div className="hintbox">
-          Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ.
-          Không cần extension, dùng được trên điện thoại.
-        </div>
-        <div className="row" style={{ marginTop: 14 }}>
-          <input
-            type="url"
-            inputMode="url"
-            placeholder="https://dictionary.cambridge.org/dictionary/english/home"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") fetchFromUrl();
-            }}
-          />
-          <button onClick={fetchFromUrl} disabled={!urlInput.trim() || fetching}>
-            {fetching ? "Đang lấy…" : "Lấy dữ liệu"}
-          </button>
-        </div>
-        <div className="hintbox" style={{ marginTop: 10 }}>
-          Điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào đây. Nhận cả link{" "}
-          <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code> và{" "}
-          <code>/vi/dictionary/...</code>.
-        </div>
-      </div>
+      <main className="wrap" id="tao-the">
+        <section className="hero">
+          <h1>Học từ vựng Cambridge theo cách của bạn</h1>
+          <p>
+            Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ.
+            Không cần extension, dùng được trên điện thoại.
+          </p>
+          <div className="searchbar">
+            <span className="ico" aria-hidden="true">
+              🔍
+            </span>
+            <input
+              type="url"
+              inputMode="url"
+              aria-label="Link Cambridge"
+              placeholder="Dán link Cambridge vào đây…"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") fetchFromUrl();
+              }}
+            />
+            <button onClick={fetchFromUrl} disabled={!urlInput.trim() || fetching}>
+              {fetching ? "Đang lấy…" : "Lấy dữ liệu"}
+            </button>
+          </div>
+          <div className="hero-hint">
+            Điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào đây. Nhận cả link{" "}
+            <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code>{" "}
+            và <code>/vi/dictionary/...</code>.
+          </div>
+        </section>
 
       {state === "loading" && <div className="card spin">Đang phân tích dữ liệu…</div>}
 
@@ -513,7 +533,7 @@ export default function Home() {
               </div>
               <div className="row">
                 <button className="ghost" onClick={addToDeck} disabled={adding || !currentId}>
-                  {adding ? "Đang thêm…" : "＋ Thêm vào bộ"}
+                  {adding ? "Đang thêm…" : "+ Thêm vào bộ"}
                 </button>
                 {anki.configured && (
                   <button
@@ -535,29 +555,32 @@ export default function Home() {
       )}
 
       {deck.length > 0 && (
-        <div className="card">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h3 style={{ margin: 0 }}>Bộ thẻ ({deck.length} từ)</h3>
+        <div className="card" id="bo-the">
+          <div className="deck-head">
+            <h2>Bộ thẻ ({deck.length} từ)</h2>
             <button className="ghost sm" onClick={clearDeckItems} disabled={deckBusy}>
               xoá hết
             </button>
           </div>
-          <div className="queue">
+          <div className="deck-grid">
             {deck.map((d) => (
-              <span className="chip" key={d.id}>
-                {d.headword}
+              <div className="deck-card" key={d.id}>
+                <div className="dw">{d.headword}</div>
+                <div className="dm">
+                  {d.groups} từ loại
+                </div>
                 <button
-                  className="ghost sm"
+                  className="x"
                   aria-label={`bỏ ${d.headword}`}
                   onClick={() => removeDeckItem(d.id)}
                   disabled={deckBusy}
                 >
                   ✕
                 </button>
-              </span>
+              </div>
             ))}
           </div>
-          <div className="row" style={{ marginTop: 4 }}>
+          <div className="row" style={{ marginTop: 14 }}>
             <button onClick={downloadDeck} disabled={deckBusy}>
               {deckBusy ? "Đang tạo…" : `Tải .apkg cho cả bộ (${deck.length} từ)`}
             </button>
@@ -610,7 +633,8 @@ export default function Home() {
           </div>
         </div>
       )}
-    </main>
+      </main>
+    </>
   );
 }
 
