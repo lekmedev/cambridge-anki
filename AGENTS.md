@@ -11,6 +11,7 @@ và **docs/CREEK.md** (bản đang chạy thật: Traefik/Cloudflare, luồng d�
 - GUID note = `cam-<senseId>`; `MODEL_ID`/`DECK_ID` cố định trong `web/lib/apkg.ts`.
 - Không commit `web/tests/fixtures/*.html` (bản quyền), `.env`, `docker-compose.override.yml`.
 - Windows: dùng `cmd /c npm.cmd …` / `cmd /c npx.cmd …` (PowerShell chặn .ps1).
+- UI: `web/app/page.tsx` + `web/app/globals.css` (Quizlet-style, font Lexend tự host ở `web/public/fonts`; `web/Dockerfile` phải copy `public/`). Chi tiết + việc còn tồn: HANDOFF.md §12.
 
 ## Luồng "gửi thẳng vào Anki"
 

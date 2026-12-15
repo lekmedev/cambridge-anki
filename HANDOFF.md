@@ -17,6 +17,11 @@ Cập nhật lần cuối: 2026-12-15.
 >   add-on đó tự sync AnkiWeb sau mỗi lần thêm thẻ. Env: `ANKICONNECT_URL` (để trống = tắt nút).
 > - Sửa field/template/CSS của thẻ phải sửa cả `web/lib/apkg.ts` và payload trong
 >   `web/app/api/anki/route.ts`.
+>
+> **Cập nhật 2026-12-15 (UI) — đã merge PR #1, #2:** giao diện `/` đã đổi sang phong cách
+> Quizlet "Thư viện của bạn" (nền tối, sidebar, pill tabs, banner dán link, danh sách bộ thẻ
+> dạng row), chữ đã rút gọn và mobile đã giãn thoáng. Chi tiết file sửa, hành vi UI và việc
+> còn tồn: xem §12.
 
 ---
 
@@ -109,12 +114,14 @@ Chú ý: **đóng gói .apkg chạy ở server** (`/api/pack`), trả binary cho
 web/
   next.config.ts            output: "standalone" (bắt buộc cho Docker)
   app/
-    page.tsx                UI chính (client component): preview + options + download
+    page.tsx                UI chính (client component): tabs Tạo thẻ / Bộ thẻ / Cài đặt + topbar/sidebar/banner/sticky bar
+    layout.tsx              metadata + viewport (themeColor #0a092d, colorScheme dark)
     api/capture/route.ts    nhận payload extension; token + rate limit + size guard
     api/entry/[id]/route.ts trả Entry đã parse theo id trong RAM
     api/pack/route.ts       Entry + options → .apkg (binary)
     api/health/route.ts     healthcheck cho Docker
-    globals.css             style toàn bộ UI (không dùng Tailwind — cố ý, ít phụ thuộc)
+    globals.css             style toàn bộ UI Quizlet-style (không Tailwind); @font-face Lexend; breakpoints 1023/760/600/420/360
+  public/fonts/             lexend-{vietnamese,latin-ext,latin}.woff2 — font tự host, không gọi Google lúc chạy
   lib/
     types.ts                Entry / WordGroup / Sense / CapturedAudio
     parse/text.ts           clean(), normalizeAudioPath(), slug(), hash8(), similarity()
@@ -140,7 +147,7 @@ extension/
   background.js             upload() + mở tab app
   popup.html/js             nút Capture + trạng thái
   options.html/js           appUrl + token + xin quyền domain (chrome.permissions.request)
-Dockerfile (web/), docker-compose.yml, Caddyfile, .env.example, DEPLOY.md
+Dockerfile (web/, copy thêm public/ vào runtime để có font), docker-compose.yml, Caddyfile, .env.example, DEPLOY.md
 PLAN.md                     plan v4 + trạng thái
 README.md                   hướng dẫn dùng
 ```
@@ -275,3 +282,83 @@ Thẻ `home` mặc định: 3 thẻ (noun/adjective/adverb), mặt sau ~116 ký 
 | Preview không mở | id hết hạn 30 phút hoặc server vừa restart (store RAM) |
 | Nghĩa VI sai/thiếu | trang `english-vietnamese` không có từ đó → nhập tay trong preview |
 | Test parser skip | thiếu fixture HTML (xem `web/tests/fixtures/README.md`) |
+
+---
+
+## 12. Giao diện web — Quizlet-style (2026-12-15)
+
+Đã merge vào `main` (641dd0b): PR #1 (redesign, 76db60d) + PR #2 (rút gọn chữ b22b3b8, giãn thoáng mobile b40a8bc).
+
+### Cấu trúc UI (`web/app/page.tsx`)
+- Một client component `Home`; logic cũ giữ nguyên (entry/selected/token/deck/anki/handlers), thêm state UI:
+  `tab` (`create` | `deck` | `settings`), `search`, `drawerOpen` (drawer mobile), `collapsed` (thu sidebar desktop),
+  `searchOpen` (overlay search mobile), refs `urlInputRef`, `tokenInputRef`, `searchInputRef`.
+- **Topbar** (fixed 64px desktop / sticky 56px mobile): menu, brand, search lọc bộ thẻ (mobile mở overlay bằng icon kính lúp),
+  nút vàng CTA (chưa có token → "Nhập mã truy cập"; có token + có deck → "Tải .apkg (n)"), nút `+` (về tab Tạo thẻ + focus ô link),
+  avatar mở Cài đặt.
+- **Sidebar** (240px desktop, drawer mobile): nav Tạo thẻ / Bộ thẻ (badge số từ) / Cài đặt; danh sách từ trong bộ thẻ
+  (bấm → tab Bộ thẻ + lọc theo từ); trạng thái token + Anki desktop.
+- **Main**: h1 "Thư viện của bạn", pill tabs, banner dán link Cambridge (submit = `fetchFromUrl`, tự chuyển tab Tạo thẻ),
+  flash message, rồi panel theo tab:
+  - `create`: empty/loading/error/ready; ready = word head + badges + warnings + panel "Chọn nghĩa"
+    (GroupEditor/SenseRow giữ logic cũ) + sticky bar (Tuỳ chọn / Thêm vào bộ / Gửi vào Anki / Tải .apkg).
+  - `deck`: list row kiểu Quizlet (icon, headword, "n nhóm từ loại · n audio", nút xoá), nút Tải .apkg / Gửi vào Anki / Xoá hết,
+    empty + empty-search.
+  - `settings`: Mã truy cập (input + meter 48 ký tự + trạng thái) + Tuỳ chọn thẻ (deckName, 3 checkbox, note audio).
+    **Đã chuyển từ block cũ sang tab này**; nút "Tuỳ chọn" ở sticky bar mở nhanh.
+- Icons: SVG tự vẽ trong `Icon` (union `IconName`), không dùng emoji/unicode làm icon.
+- Luồng token giữ nguyên: `?k=` tự lưu localStorage `ankiToken` + cookie `anki_token`; `?e=<id>` tải entry;
+  401 → `setShowToken(true)` + `setTab("settings")`.
+
+### CSS & font (`web/app/globals.css`)
+- Tokens Quizlet: `--bg #0a092d`, `--surface #2e3856`, `--blue #4255ff`, `--yellow #ffcd1f`, `--ink #f6f7fb`,
+  `--ink-2 #d9dde8`, `--muted #a3acc9`, `--nav-active #282e3e`; radius 16 card / 999 pill;
+  font **Lexend** 500–800 (self-host 3 subset ở `web/public/fonts`, @font-face đầu file).
+- Breakpoints: `≤1023px` (topbar sticky 56px + search overlay, sidebar drawer, main padding-top 0, sticky bar 1 hàng cuộn ngang,
+  settings 1 cột), `≤760px` (ẩn page-sub + hint banner, banner 1 hàng input+nút, ẩn icon/label banner, panel gọn),
+  `≤600px` (ẩn nút vàng topbar), `≤420px` (nút Tuỳ chọn icon-only), `≤360px` (brand/icon nhỏ hơn).
+- Input mobile để `font-size: 16px` (tránh iOS auto-zoom). Contrast các cặp chính đạt WCAG AA (≥ 4.5:1).
+- `web/Dockerfile`: thêm `COPY --from=builder --chown=nextjs:nodejs /app/public ./public` — thiếu dòng này font sẽ 404 trong Docker.
+
+### Kiểm chứng đã làm
+- `npx.cmd tsc --noEmit`, `npm.cmd test` (5/5), `npm.cmd run build` pass.
+- Chạy bản standalone thật (`node .next/standalone/server.js`) + Chrome CDP ở 390×844, 360×800 và desktop 1440×900:
+  không tràn ngang, không cắt nút, search overlay OK, drawer OK; `impeccable detect --json --changed` → `[]`.
+- Local test: `PORT=3000 HOSTNAME=0.0.0.0 CAPTURE_TOKEN=<48hex> node .next/standalone/server.js`;
+  seed entry bằng `POST /api/capture` với fixture `web/tests/fixtures/home-{en,vi}.html`
+  (vì `POST /api/fetch` bị Cloudflare 403 từ IP local).
+
+### Việc còn lại / lưu ý
+- Deploy live (creek): `cd ~/apps/cambridge-anki && git pull --rebase origin main && docker compose up -d --build`
+  (nhớ build lại để có `public/fonts`), sau đó hard-refresh để nhận CSS/font mới.
+- `/api/pack` hiện **chưa kiểm tra token** (`tokenOk`) — nên thêm nếu muốn chặn tải .apkg khi không có mã
+  (các API khác đã chặn: fetch, capture, deck, anki).
+- Token thật: `.env` trên creek (`CAPTURE_TOKEN`); UI tab Cài đặt hiển thị lại mã đã lưu; `?k=<token>` tự lưu.
+- Nếu đổi copy/nhãn: sửa trực tiếp trong `web/app/page.tsx` (đã rút gọn ở PR #2 — giữ ngắn, tránh thêm lại hint dài).
+
+---
+
+## 13. Format thẻ Anki mới — theo ghi chú Claude (2026-12-15)
+
+Nguồn format: 3 ghi chú trên p.8biz.net — `/raw/front`, `/raw/back`, `/raw/styling` (Claude xử lý).
+Đã áp dụng vào `web/lib/notes.ts` (`CSS`, `TEMPLATES`, `modelDef`) — nguồn duy nhất cho cả 2 đường xuất:
+`.apkg` (`app/api/pack/route.ts`) và AnkiConnect (`app/api/anki/route.ts`).
+
+- **Fields**: giữ nguyên 10 field cũ (`Word, IpaUs, AudioUs, Pos, Cefr, DefEn, DefVi, Examples, Synonyms, SourceUrl`);
+  template mới chỉ dùng 9 field (không dùng `Synonyms`). `MODEL_ID`/`DECK_ID` không đổi.
+- **Front** (`qfmt`): `.word` + `.pronunciation` (IPA, audio, badge POS, badge CEFR).
+- **Back** (`afmt`): phần đầu giống front + `{{#DefVi}}` → `.vi`, `{{#Examples}}` → `.eg`,
+  `{{#DefEn}}` → `.en`, `{{#SourceUrl}}` → `.hint`.
+- **CSS**: theme variables trong `.card` (light `#f5f7fb`/`#263244`, badge indigo `#e0e7ff`/`#4338ca`),
+  dark mode qua `.nightMode.card, .nightMode .card, .night_mode.card, .night_mode .card` (`#171c26`…),
+  `.replay-button` màu `--icon`, `.eg` có border-left, `.hint` có border-top.
+  Có thêm 1 rule nhỏ `.card a { color: var(--badge-fg); }` để link "Cambridge" đọc được ở dark mode
+  (CSS gốc của Claude không style link).
+- **audioOnBack=false**: `modelDef` bỏ dòng `{{#AudioUs}}…{{/AudioUs}}` khỏi `afmt` (front vẫn có audio)
+  bằng regex `stripAudio`.
+- **Test**: `web/tests/model.test.ts` (2 test: format + audioOnBack); `npm test` = 7 test.
+- **Lưu ý collection đã có note type "Cambridge Word"**: add-on `creek-anki-connect` chỉ có `createModel`,
+  nếu model đã tồn tại thì bị bỏ qua (`already exists`) → collection hiện có **không tự nhận CSS/template mới**
+  qua đường "Gửi vào Anki". File `.apkg` xuất mới dùng format mới ngay (import vào Anki sẽ cập nhật note type).
+  Muốn AnkiConnect tự cập nhật model cũ thì cần thêm action kiểu `updateModel` vào add-on repo
+  `lekmedev/anki-desktop` rồi gọi từ `web/app/api/anki/route.ts`.
