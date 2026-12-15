@@ -40,6 +40,8 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
 
@@ -400,6 +402,7 @@ export default function Home() {
   const go = (next: "create" | "deck" | "settings") => {
     setTab(next);
     setDrawerOpen(false);
+    setSearchOpen(false);
   };
   const focusUrl = () => {
     go("create");
@@ -422,7 +425,7 @@ export default function Home() {
   };
 
   return (
-    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "")}>
+    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "") + (searchOpen ? " search-open" : "")}>
       <header className="topbar">
         <div className="topbar-left">
           <button
@@ -453,10 +456,14 @@ export default function Home() {
         <div className="topbar-search">
           <Icon name="search" size={18} />
           <input
+            ref={searchInputRef}
             type="text"
             inputMode="search"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearchOpen(false);
+            }}
             placeholder="Tìm trong bộ thẻ…"
             aria-label="Tìm trong bộ thẻ"
           />
@@ -468,6 +475,19 @@ export default function Home() {
         </div>
 
         <div className="topbar-right">
+          <button
+            type="button"
+            className={"icon-btn search-toggle" + (searchOpen ? " active" : "")}
+            aria-label={searchOpen ? "Đóng tìm kiếm" : "Tìm trong bộ thẻ"}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              const next = !searchOpen;
+              setSearchOpen(next);
+              if (next) window.setTimeout(() => searchInputRef.current?.focus(), 40);
+            }}
+          >
+            <Icon name={searchOpen ? "x" : "search"} />
+          </button>
           {!token && (
             <button type="button" className="btn yellow topbar-cta" onClick={focusToken}>
               Nhập mã truy cập
@@ -528,7 +548,7 @@ export default function Home() {
         <hr className="side-sep" />
         <div className="side-label">Bộ thẻ của bạn</div>
         {deck.length === 0 ? (
-          <p className="side-empty">Chưa có từ nào. Dán link Cambridge để thêm thẻ đầu tiên.</p>
+          <p className="side-empty">Chưa có từ nào.</p>
         ) : (
           <div className="side-words">
             {deck.slice(0, 12).map((d) => (
@@ -567,7 +587,7 @@ export default function Home() {
         <div className="content">
           <header className="page-head">
             <h1>Thư viện của bạn</h1>
-            <p className="page-sub">Cambridge → Anki — thẻ tối giản, có audio và nghĩa tiếng Việt</p>
+            <p className="page-sub">Thẻ tối giản, có audio và nghĩa tiếng Việt</p>
           </header>
 
           <div className="tabs" role="tablist" aria-label="Các mục">
@@ -632,12 +652,7 @@ export default function Home() {
               </button>
             </div>
           </form>
-          <p className="banner-hint">
-            Dán link một từ trên Cambridge — app tự lấy trang EN + trang VI + audio rồi dựng thẻ. Không cần
-            extension, dùng được trên điện thoại: mở từ trên Cambridge → giữ thanh địa chỉ → Copy → dán vào
-            đây. Nhận cả link <code>/dictionary/english/word</code>, <code>/dictionary/english-vietnamese/word</code>{" "}
-            và <code>/vi/dictionary/...</code>.
-          </p>
+          <p className="banner-hint">Dán link một từ trên Cambridge — tự lấy EN, VI và audio. Không cần extension.</p>
 
           {flash && (
             <div className="flash" role="status">
@@ -656,10 +671,9 @@ export default function Home() {
                   <span className="empty-icon" aria-hidden="true">
                     <Icon name="book" size={26} />
                   </span>
-                  <h2>Chưa có thẻ nào đang soạn</h2>
+                  <h2>Chưa có thẻ</h2>
                   <p>
-                    Dán link một từ trên Cambridge vào ô phía trên rồi bấm <strong>Lấy dữ liệu</strong>. App
-                    sẽ tự lấy trang EN + trang VI + audio và dựng thẻ để bạn chọn nghĩa.
+                    Dán link Cambridge ở trên rồi bấm <strong>Lấy dữ liệu</strong>.
                   </p>
                 </div>
               )}
@@ -667,7 +681,7 @@ export default function Home() {
               {state === "loading" && (
                 <div className="panel loading-panel" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  <span>Đang phân tích dữ liệu…</span>
+                  <span>Đang xử lý…</span>
                 </div>
               )}
 
@@ -721,10 +735,9 @@ export default function Home() {
 
                   <div className="panel">
                     <div className="panel-head">
-                      <h3>Chọn nghĩa đưa vào thẻ</h3>
+                      <h3>Chọn nghĩa</h3>
                       <p className="panel-sub">
-                        Mặc định mỗi từ loại chỉ giữ <strong>1 nghĩa chính</strong>. Tick thêm nếu bạn thấy
-                        cần — thẻ càng ít chữ càng dễ nhớ.
+                        Mỗi từ loại giữ sẵn <strong>1 nghĩa chính</strong> — tick thêm nếu cần.
                       </p>
                     </div>
                     {entry.groups.map((g) => (
@@ -746,9 +759,15 @@ export default function Home() {
                         <strong>{chosenCount} thẻ</strong> · {entry.media.length} audio
                       </div>
                       <div className="sticky-actions">
-                        <button type="button" className="btn ghost" onClick={() => go("settings")}>
+                        <button
+                          type="button"
+                          className="btn ghost opt-btn"
+                          onClick={() => go("settings")}
+                          aria-label="Tuỳ chọn thẻ"
+                          title="Tuỳ chọn thẻ"
+                        >
                           <Icon name="settings" size={16} />
-                          Tuỳ chọn
+                          <span className="opt-label">Tuỳ chọn</span>
                         </button>
                         <button type="button" className="btn ghost" onClick={addToDeck} disabled={adding || !currentId}>
                           <Icon name="plus" size={16} />
@@ -791,8 +810,7 @@ export default function Home() {
                   </span>
                   <h2>Bộ thẻ đang trống</h2>
                   <p>
-                    Dán link Cambridge ở ô phía trên, chọn nghĩa rồi bấm <strong>Thêm vào bộ</strong>. Các từ
-                    đã thêm sẽ nằm ở đây để gửi vào Anki hoặc tải .apkg.
+                    Chọn nghĩa ở tab Tạo thẻ rồi bấm <strong>Thêm vào bộ</strong>.
                   </p>
                   <button type="button" className="btn primary" onClick={() => go("create")}>
                     Tới Tạo thẻ
@@ -810,14 +828,13 @@ export default function Home() {
                         </span>
                       </h2>
                       <p className="panel-sub">
-                        Bộ thẻ giữ trong RAM 30 phút (restart app là mất). Import lại cùng một từ sẽ cập nhật
-                        thẻ cũ, không tạo thẻ trùng.
+                        Giữ trong RAM 30 phút; thêm lại cùng từ sẽ cập nhật thẻ cũ, không tạo trùng.
                       </p>
                     </div>
                     <div className="deck-actions">
                       <button type="button" className="btn primary" onClick={downloadDeck} disabled={deckBusy}>
                         <Icon name="download" size={16} />
-                        {deckBusy ? "Đang tạo…" : "Tải .apkg cho cả bộ (" + deck.length + " từ)"}
+                        {deckBusy ? "Đang tạo…" : "Tải .apkg (" + deck.length + " từ)"}
                       </button>
                       {anki.configured && (
                         <button
@@ -827,7 +844,7 @@ export default function Home() {
                           disabled={sending || deckBusy}
                         >
                           <Icon name="send" size={16} />
-                          {sending ? "Đang gửi…" : "Gửi cả bộ vào Anki (" + deck.length + " từ)"}
+                          {sending ? "Đang gửi…" : "Gửi vào Anki (" + deck.length + " từ)"}
                         </button>
                       )}
                       <button type="button" className="btn ghost danger" onClick={clearDeckItems} disabled={deckBusy}>
@@ -853,7 +870,7 @@ export default function Home() {
                         <Icon name="search" size={26} />
                       </span>
                       <h2>Không tìm thấy từ nào</h2>
-                      <p>Không có từ nào khớp “{search.trim()}” trong bộ thẻ.</p>
+                      <p>Không có từ nào khớp “{search.trim()}”.</p>
                       <button type="button" className="btn ghost" onClick={() => setSearch("")}>
                         Xoá tìm kiếm
                       </button>
@@ -895,9 +912,7 @@ export default function Home() {
               <div className="panel">
                 <div className="panel-head">
                   <h3>Mã truy cập</h3>
-                  <p className="panel-sub">
-                    Lưu một lần trên mỗi máy; không có mã thì chỉ xem được, không lấy dữ liệu hay tải .apkg.
-                  </p>
+                  <p className="panel-sub">Lưu một lần trên máy này. Không có mã thì không lấy được dữ liệu.</p>
                 </div>
                 <div className="token-row">
                   <input
@@ -926,20 +941,18 @@ export default function Home() {
                     <span style={{ width: Math.min(100, (tokenLen / 48) * 100) + "%" }} />
                   </div>
                   <span className="muted small">
-                    Đã nhận <strong>{tokenLen}</strong>/48 ký tự (tự bỏ khoảng trắng, dấu nháy, xuống dòng khi
-                    dán).
+                    <strong>{tokenLen}</strong>/48 ký tự
                   </span>
                 </div>
                 <div className={"status-line " + (tokenLen === 48 ? "ok" : "warn")}>
                   <span className="dot" />
-                  {tokenLen === 48 ? "Mã hợp lệ — đã lưu trên máy này." : "Chưa đủ 48 ký tự."}
+                  {tokenLen === 48 ? "Đã lưu mã hợp lệ." : "Chưa đủ 48 ký tự."}
                 </div>
               </div>
 
               <div className="panel">
                 <div className="panel-head">
                   <h3>Tuỳ chọn thẻ</h3>
-                  <p className="panel-sub">Áp dụng cho lần tải .apkg và gửi vào Anki tiếp theo.</p>
                 </div>
                 <label className="field" htmlFor="deck-name">
                   Tên deck
@@ -953,7 +966,7 @@ export default function Home() {
                       onChange={(e) => setIncludeDefinitionEn(e.target.checked)}
                     />
                     <span>
-                      <strong>Hiện định nghĩa tiếng Anh ở mặt sau</strong>
+                      <strong>Định nghĩa tiếng Anh ở mặt sau</strong>
                     </span>
                   </label>
                   <label className="check">
@@ -974,13 +987,12 @@ export default function Home() {
                     />
                     <span>
                       <strong>Phát lại audio khi xem đáp án</strong>
-                      <small>tắt nếu bạn chỉ muốn nghe 1 lần</small>
+                      <small>tắt nếu chỉ muốn nghe 1 lần</small>
                     </span>
                   </label>
                 </div>
                 <div className="note">
-                  Audio tự phát khi mở thẻ. Nếu không nghe thấy: Anki desktop → Tools → Preferences → Audio →
-                  bật <em>Automatically play audio</em>.
+                  Không nghe thấy audio? Anki → Tools → Preferences → Audio → bật <em>Automatically play audio</em>.
                 </div>
               </div>
             </section>
@@ -1177,8 +1189,7 @@ function GroupEditor({
 
       {group.extraSensesEn.length > 0 && (
         <div className="muted small" style={{ marginTop: 10 }}>
-          +{group.extraSensesEn.length} nghĩa tiếng Anh không có bản Việt (không xuất trừ khi bật “Thêm nghĩa
-          tiếng Anh chưa có bản Việt” ở tab Cài đặt)
+          +{group.extraSensesEn.length} nghĩa tiếng Anh chưa có bản Việt (bật trong Cài đặt để xuất)
         </div>
       )}
     </div>
