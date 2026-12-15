@@ -38,8 +38,6 @@ export default function Home() {
   const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<"create" | "deck" | "settings">("create");
   const [search, setSearch] = useState("");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
@@ -177,7 +175,6 @@ export default function Home() {
   const fetchFromUrl = async () => {
     if (!urlInput.trim()) return;
     setTab("create");
-    setDrawerOpen(false);
     setFetching(true);
     setError("");
     setFlash("");
@@ -401,7 +398,6 @@ export default function Home() {
 
   const go = (next: "create" | "deck" | "settings") => {
     setTab(next);
-    setDrawerOpen(false);
     setSearchOpen(false);
   };
   const focusUrl = () => {
@@ -415,27 +411,15 @@ export default function Home() {
     go("settings");
     window.setTimeout(() => tokenInputRef.current?.focus(), 30);
   };
-  const onMenuClick = () => {
-    if (window.innerWidth < 1024) setDrawerOpen(true);
-    else setCollapsed((c) => !c);
-  };
   const onSearchChange = (v: string) => {
     setSearch(v);
     if (v.trim() && tab !== "deck") setTab("deck");
   };
 
   return (
-    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "") + (searchOpen ? " search-open" : "")}>
+    <div className={"app" + (searchOpen ? " search-open" : "")}>
       <header className="topbar">
         <div className="topbar-left">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={collapsed ? "Mở thanh bên" : "Đóng thanh bên"}
-            onClick={onMenuClick}
-          >
-            <Icon name="menu" />
-          </button>
           <a
             className="brand"
             href="#"
@@ -498,90 +482,8 @@ export default function Home() {
               {deckBusy ? "Đang tạo…" : "Tải .apkg (" + deck.length + ")"}
             </button>
           )}
-          <button type="button" className="icon-btn primary-round" aria-label="Tạo thẻ mới" title="Tạo thẻ mới" onClick={focusUrl}>
-            <Icon name="plus" />
-          </button>
-          <button
-            type="button"
-            className={"icon-btn avatar" + (tab === "settings" ? " active" : "")}
-            aria-label="Cài đặt"
-            title="Cài đặt"
-            onClick={() => go("settings")}
-          >
-            <Icon name="settings" />
-          </button>
         </div>
       </header>
-
-      <aside className="sidebar" aria-label="Thanh bên">
-        <nav className="side-nav" aria-label="Mục chính">
-          <button
-            type="button"
-            className={"nav-item" + (tab === "create" ? " active" : "")}
-            aria-current={tab === "create" ? "page" : undefined}
-            onClick={() => go("create")}
-          >
-            <Icon name="cards" />
-            <span>Tạo thẻ</span>
-          </button>
-          <button
-            type="button"
-            className={"nav-item" + (tab === "deck" ? " active" : "")}
-            aria-current={tab === "deck" ? "page" : undefined}
-            onClick={() => go("deck")}
-          >
-            <Icon name="library" />
-            <span>Bộ thẻ</span>
-            {deck.length > 0 && <span className="nav-count">{deck.length}</span>}
-          </button>
-          <button
-            type="button"
-            className={"nav-item" + (tab === "settings" ? " active" : "")}
-            aria-current={tab === "settings" ? "page" : undefined}
-            onClick={() => go("settings")}
-          >
-            <Icon name="settings" />
-            <span>Cài đặt</span>
-          </button>
-        </nav>
-
-        <hr className="side-sep" />
-        <div className="side-label">Bộ thẻ của bạn</div>
-        {deck.length === 0 ? (
-          <p className="side-empty">Chưa có từ nào.</p>
-        ) : (
-          <div className="side-words">
-            {deck.slice(0, 12).map((d) => (
-              <button
-                type="button"
-                className="side-word"
-                key={d.id}
-                onClick={() => {
-                  setSearch(d.headword);
-                  go("deck");
-                }}
-              >
-                <Icon name="book" size={18} />
-                <span>{d.headword}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="side-foot">
-          <div className={"status-line " + (token ? "ok" : "warn")}>
-            <span className="dot" />
-            {token ? "Đã có mã truy cập" : "Chưa có mã truy cập"}
-          </div>
-          {anki.configured && (
-            <div className={"status-line " + (anki.reachable === false ? "warn" : "ok")}>
-              <span className="dot" />
-              {anki.reachable === false ? "Anki desktop chưa kết nối" : "Anki desktop sẵn sàng"}
-            </div>
-          )}
-        </div>
-      </aside>
-      {drawerOpen && <div className="side-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />}
 
       <main className="main">
         <div className="content">
@@ -948,6 +850,12 @@ export default function Home() {
                   <span className="dot" />
                   {tokenLen === 48 ? "Đã lưu mã hợp lệ." : "Chưa đủ 48 ký tự."}
                 </div>
+                {anki.configured && (
+                  <div className={"status-line " + (anki.reachable === false ? "warn" : "ok")}>
+                    <span className="dot" />
+                    {anki.reachable === false ? "Anki desktop chưa kết nối" : "Anki desktop sẵn sàng"}
+                  </div>
+                )}
               </div>
 
               <div className="panel">
