@@ -828,7 +828,7 @@ export default function Home() {
                         </span>
                       </h2>
                       <p className="panel-sub">
-                        Giữ trong RAM 30 phút; thêm lại cùng từ sẽ cập nhật thẻ cũ, không tạo trùng.
+                        Lưu vĩnh viễn trên server; thêm lại cùng từ sẽ cập nhật thẻ cũ, không tạo trùng.
                       </p>
                     </div>
                     <div className="deck-actions">

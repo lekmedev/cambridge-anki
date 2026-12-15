@@ -130,7 +130,7 @@ web/
     parse/merge.ts          VI làm xương + EN bổ sung + cảnh báo
     notes.ts                Entry → note Anki + template + CSS thẻ
     apkg.ts                 builder .apkg schema 11 (node:sqlite + jszip)
-    store.ts                RAM store id → Entry (TTL 30', max 40)
+    store.ts                file store id → Entry (entries/<id>.json + deck.json, không TTL)
     ratelimit.ts            12 request/phút/IP
   tests/
     parse.test.ts           4 test parser/merge/pack (skip nếu thiếu fixture)
@@ -203,7 +203,7 @@ Tự viết, **không dùng genanki/anki-apkg-export**:
 - `CAPTURE_TOKEN`: bắt buộc khi `NODE_ENV=production` (nếu thiếu và không có `ALLOW_NO_TOKEN=1` → 503; sai token → 401)
 - Rate limit 12 req/phút/IP (đọc `x-forwarded-for`)
 - Body ≤ 12MB; `audios` cắt còn 12 file
-- Store RAM 40 entry / TTL 30 phút — **chưa có DB**, restart là mất (đã biết, P2)
+- Store bền trên đĩa: `DATA_DIR` (mặc định `/app/data`, volume `cambridge-anki_app_data`) — `entries/<id>.json` + `deck.json`, không TTL
 
 ### 6.7 Extension
 - `manifest.json`: `host_permissions` = cambridge + localhost; `optional_host_permissions` = `http://*/*`, `https://*/*`

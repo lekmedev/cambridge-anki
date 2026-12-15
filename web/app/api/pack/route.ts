@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     list = body.ids.map((id) => map.get(id)).filter((e): e is Entry => !!e);
     if (!list.length) {
       return Response.json(
-        { error: "các entry trong bộ đã hết hạn (TTL 30 phút) — lấy lại từ rồi thêm lại" },
+        { error: "các entry trong bộ không còn tồn tại — lấy lại từ rồi thêm lại" },
         { status: 410 }
       );
     }

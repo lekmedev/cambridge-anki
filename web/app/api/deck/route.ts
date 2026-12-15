@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
   if (!addToDeck(body.id)) {
     return Response.json(
-      { error: "entry đã hết hạn trong bộ nhớ (TTL 30 phút) — lấy lại từ trước khi thêm" },
+      { error: "entry không còn trong bộ — lấy lại từ rồi thêm lại" },
       { status: 410 }
     );
   }
