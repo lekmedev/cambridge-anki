@@ -1,7 +1,22 @@
 # HANDOFF — Cambridge → Anki
 
 File này để session/người tiếp theo tiếp tục công việc mà không cần đọc lại toàn bộ hội thoại.
-Cập nhật lần cuối: 2026-12-13.
+Cập nhật lần cuối: 2026-12-15.
+
+> **Cập nhật 2026-12-15 — đọc trước khi làm gì thêm:** repo này giờ có thêm luồng
+> dán link Cambridge trên web (không cần extension) và gửi thẳng thẻ vào Anki desktop
+> headless. Xem `docs/CREEK.md` (deployment đang chạy: Traefik/Cloudflare, `/api/fetch`,
+> `/api/deck`, `/api/anki`) và `AGENTS.md`. Phần dưới đây mô tả kiến trúc P1a/P1b gốc,
+> vẫn đúng cho đường extension + `.apkg`.
+>
+> - `POST /api/fetch {url}` — server fetch trang Cambridge EN + VI, dựng entry (rate limit 6/phút/IP).
+> - `GET|POST|DELETE /api/deck` — bộ thẻ gom trong RAM.
+> - `POST /api/pack` nhận thêm `ids[]`/`entries[]` — xuất `.apkg` nhiều từ.
+> - `GET|POST /api/anki` — đẩy thẻ + audio thẳng vào collection Anki qua add-on
+>   `creek-anki-connect` (repo https://github.com/lekmedev/anki-desktop, cổng 8765, AnkiConnect v6);
+>   add-on đó tự sync AnkiWeb sau mỗi lần thêm thẻ. Env: `ANKICONNECT_URL` (để trống = tắt nút).
+> - Sửa field/template/CSS của thẻ phải sửa cả `web/lib/apkg.ts` và payload trong
+>   `web/app/api/anki/route.ts`.
 
 ---
 
