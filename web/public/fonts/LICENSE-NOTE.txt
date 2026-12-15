@@ -1,0 +1,6 @@
+Nguồn font: https://assets.quizlet.com/static/fonts/{latin-basic,latin-ext,latin-sup}/hurmegeosans-no2-{400,600,700}.woff2
+
+Hurme Geometric Sans No.2 là font thương mại Quizlet mua license (Hurme Design).
+Các file trong thư mục này chỉ dùng cho app nội bộ CambridgeAnki (bản sao giao diện
+quizlet.com theo yêu cầu); không phân phối lại công khai.
+Hurme không có subset tiếng Việt → ký tự có dấu rơi về font hệ thống (giống Quizlet).
