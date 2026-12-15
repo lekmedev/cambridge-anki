@@ -335,3 +335,30 @@ Thẻ `home` mặc định: 3 thẻ (noun/adjective/adverb), mặt sau ~116 ký 
   (các API khác đã chặn: fetch, capture, deck, anki).
 - Token thật: `.env` trên creek (`CAPTURE_TOKEN`); UI tab Cài đặt hiển thị lại mã đã lưu; `?k=<token>` tự lưu.
 - Nếu đổi copy/nhãn: sửa trực tiếp trong `web/app/page.tsx` (đã rút gọn ở PR #2 — giữ ngắn, tránh thêm lại hint dài).
+
+---
+
+## 13. Format thẻ Anki mới — theo ghi chú Claude (2026-12-15)
+
+Nguồn format: 3 ghi chú trên p.8biz.net — `/raw/front`, `/raw/back`, `/raw/styling` (Claude xử lý).
+Đã áp dụng vào `web/lib/notes.ts` (`CSS`, `TEMPLATES`, `modelDef`) — nguồn duy nhất cho cả 2 đường xuất:
+`.apkg` (`app/api/pack/route.ts`) và AnkiConnect (`app/api/anki/route.ts`).
+
+- **Fields**: giữ nguyên 10 field cũ (`Word, IpaUs, AudioUs, Pos, Cefr, DefEn, DefVi, Examples, Synonyms, SourceUrl`);
+  template mới chỉ dùng 9 field (không dùng `Synonyms`). `MODEL_ID`/`DECK_ID` không đổi.
+- **Front** (`qfmt`): `.word` + `.pronunciation` (IPA, audio, badge POS, badge CEFR).
+- **Back** (`afmt`): phần đầu giống front + `{{#DefVi}}` → `.vi`, `{{#Examples}}` → `.eg`,
+  `{{#DefEn}}` → `.en`, `{{#SourceUrl}}` → `.hint`.
+- **CSS**: theme variables trong `.card` (light `#f5f7fb`/`#263244`, badge indigo `#e0e7ff`/`#4338ca`),
+  dark mode qua `.nightMode.card, .nightMode .card, .night_mode.card, .night_mode .card` (`#171c26`…),
+  `.replay-button` màu `--icon`, `.eg` có border-left, `.hint` có border-top.
+  Có thêm 1 rule nhỏ `.card a { color: var(--badge-fg); }` để link "Cambridge" đọc được ở dark mode
+  (CSS gốc của Claude không style link).
+- **audioOnBack=false**: `modelDef` bỏ dòng `{{#AudioUs}}…{{/AudioUs}}` khỏi `afmt` (front vẫn có audio)
+  bằng regex `stripAudio`.
+- **Test**: `web/tests/model.test.ts` (2 test: format + audioOnBack); `npm test` = 7 test.
+- **Lưu ý collection đã có note type "Cambridge Word"**: add-on `creek-anki-connect` chỉ có `createModel`,
+  nếu model đã tồn tại thì bị bỏ qua (`already exists`) → collection hiện có **không tự nhận CSS/template mới**
+  qua đường "Gửi vào Anki". File `.apkg` xuất mới dùng format mới ngay (import vào Anki sẽ cập nhật note type).
+  Muốn AnkiConnect tự cập nhật model cũ thì cần thêm action kiểu `updateModel` vào add-on repo
+  `lekmedev/anki-desktop` rồi gọi từ `web/app/api/anki/route.ts`.
