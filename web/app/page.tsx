@@ -40,6 +40,8 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
 
@@ -400,6 +402,7 @@ export default function Home() {
   const go = (next: "create" | "deck" | "settings") => {
     setTab(next);
     setDrawerOpen(false);
+    setSearchOpen(false);
   };
   const focusUrl = () => {
     go("create");
@@ -422,7 +425,7 @@ export default function Home() {
   };
 
   return (
-    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "")}>
+    <div className={"app" + (collapsed ? " collapsed" : "") + (drawerOpen ? " drawer-open" : "") + (searchOpen ? " search-open" : "")}>
       <header className="topbar">
         <div className="topbar-left">
           <button
@@ -453,10 +456,14 @@ export default function Home() {
         <div className="topbar-search">
           <Icon name="search" size={18} />
           <input
+            ref={searchInputRef}
             type="text"
             inputMode="search"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearchOpen(false);
+            }}
             placeholder="Tìm trong bộ thẻ…"
             aria-label="Tìm trong bộ thẻ"
           />
@@ -468,6 +475,19 @@ export default function Home() {
         </div>
 
         <div className="topbar-right">
+          <button
+            type="button"
+            className={"icon-btn search-toggle" + (searchOpen ? " active" : "")}
+            aria-label={searchOpen ? "Đóng tìm kiếm" : "Tìm trong bộ thẻ"}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              const next = !searchOpen;
+              setSearchOpen(next);
+              if (next) window.setTimeout(() => searchInputRef.current?.focus(), 40);
+            }}
+          >
+            <Icon name={searchOpen ? "x" : "search"} />
+          </button>
           {!token && (
             <button type="button" className="btn yellow topbar-cta" onClick={focusToken}>
               Nhập mã truy cập
@@ -739,9 +759,15 @@ export default function Home() {
                         <strong>{chosenCount} thẻ</strong> · {entry.media.length} audio
                       </div>
                       <div className="sticky-actions">
-                        <button type="button" className="btn ghost" onClick={() => go("settings")}>
+                        <button
+                          type="button"
+                          className="btn ghost opt-btn"
+                          onClick={() => go("settings")}
+                          aria-label="Tuỳ chọn thẻ"
+                          title="Tuỳ chọn thẻ"
+                        >
                           <Icon name="settings" size={16} />
-                          Tuỳ chọn
+                          <span className="opt-label">Tuỳ chọn</span>
                         </button>
                         <button type="button" className="btn ghost" onClick={addToDeck} disabled={adding || !currentId}>
                           <Icon name="plus" size={16} />
