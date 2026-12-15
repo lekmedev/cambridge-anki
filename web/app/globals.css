@@ -81,7 +81,7 @@
   --shadow-sm: 0 2px 4px 0 rgba(40, 46, 62, .10);
   --shadow-card: 0 4px 16px 0 rgba(40, 46, 62, .10);
 
-  --bg: var(--gray-100);
+  --bg: var(--gray-200);   /* nền trang #F6F7FB — card trắng nổi trên nền xám nhạt */
   --card: var(--gray-100);
   --ink: var(--gray-700);
   --muted: var(--gray-600);
@@ -186,14 +186,13 @@ a { color: var(--accent); }
   display: flex;
   align-items: center;
   gap: var(--s2);
-  background: var(--gray-200);
-  border: 2px solid transparent;
+  background: #fff;
+  border: 1px solid var(--gray-300);
   border-radius: var(--radius-sm);
   padding: var(--s1) var(--s1) var(--s1) var(--s4);
   transition: border-color .15s, background .15s;
 }
 .searchbar:focus-within {
-  background: #fff;
   border-color: var(--twilight-500);
   box-shadow: 0 0 0 4px var(--twilight-100);
 }
